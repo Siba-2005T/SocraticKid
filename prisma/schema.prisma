@@ -1,0 +1,102 @@
+// =============================================================================
+// SocraticKid — Prisma Schema
+// Database: Neon Serverless PostgreSQL
+// =============================================================================
+
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum KnowledgeLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum AgentStatus {
+  GREETING
+  OFF_TOPIC
+  CORRECT
+  WRONG_FIRST_ATTEMPT
+  REFLECTION_REQUIRED
+  REFLECTION_WEAK
+  HINT
+  CHAT
+}
+
+// ─── Models ──────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String?
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STUDENT)
+  gradeLevel   Int      @default(6)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  chatSessions ChatSession[]
+  systemLogs   SystemLog[]
+}
+
+model LearningContent {
+  id              String   @id @default(cuid())
+  title           String
+  subject         String
+  grade           Int
+  problemText     String   @db.Text
+  correctSolution String   @db.Text
+  isPublished     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  chatSessions ChatSession[]
+}
+
+model ChatSession {
+  id             String          @id @default(cuid())
+  userId         String
+  contentId      String?
+  knowledgeLevel KnowledgeLevel? @default(BEGINNER)
+  isCompleted    Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content  LearningContent? @relation(fields: [contentId], references: [id])
+  messages ChatMessage[]
+}
+
+model ChatMessage {
+  id             String          @id @default(cuid())
+  sessionId      String
+  sender         String // "student" | "tutor"
+  text           String          @db.Text
+  status         AgentStatus?
+  knowledgeLevel KnowledgeLevel?
+  createdAt      DateTime        @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
