@@ -1,15 +1,21 @@
 // =============================================================================
 // SocraticKid — Database Seed
 // Tạo tài khoản Admin mặc định và một số bài học mẫu để test
-// Chạy: npx prisma db seed
+// Chạy: npm run db:seed
 // =============================================================================
 
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 import bcrypt from "bcryptjs";
+import { config } from "dotenv";
 
-const prisma = new PrismaClient({
-  datasourceUrl: process.env.DATABASE_URL ?? process.env.DIRECT_URL,
-});
+config({ path: ".env.local" });
+
+const dbUrl = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+const pool = new Pool({ connectionString: dbUrl });
+const adapter = new PrismaPg(pool);
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("🌱 Bắt đầu seed database...");
@@ -119,4 +125,5 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await pool.end();
   });

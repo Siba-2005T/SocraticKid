@@ -1,33 +1,25 @@
 // =============================================================================
 // SocraticKid — Prisma Singleton Client (Prisma ORM v7)
-// Neon Serverless Global Connection Pool để tránh Vercel cold start issues.
-//
-// Trong Prisma v7, DATABASE_URL không còn đọc từ schema.prisma.
-// Thay vào đó truyền qua `datasourceUrl` trong constructor (runtime)
-// và qua `prisma.config.ts` (CLI / migrations).
+// Neon Serverless Global Connection Pool dùng @prisma/adapter-pg
 // =============================================================================
 
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 
-// Khai báo global để TypeScript không báo lỗi
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    // Prisma v7: truyền URL kết nối trực tiếp qua đây
-    // Dùng DATABASE_URL (pgbouncer pooler) cho runtime production
-    datasourceUrl: process.env.DATABASE_URL,
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["query", "error", "warn"]
-        : ["error"],
-  });
+const createPrismaClient = () => {
+  const connectionString = process.env.DATABASE_URL;
+  const pool = new Pool({ connectionString });
+  const adapter = new PrismaPg(pool);
+  return new PrismaClient({ adapter });
+};
 
-// Trong development, lưu instance vào global để tránh tạo nhiều connections
-// (Hot Reload của Next.js sẽ tạo module mới mỗi lần, nhưng global thì không)
+export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
