@@ -151,7 +151,7 @@ export default function LearnPage({
   const generateId = () => Math.random().toString(36).slice(2, 9);
 
   const sendMessage = async (text: string) => {
-    if (!text.trim() || isLoading || isCompleted || !content) return;
+    if (!text.trim() || isLoading || !content) return;
     setInput("");
 
     const userMsg: Message = { id: generateId(), role: "user", text, timestamp: new Date() };
@@ -160,18 +160,22 @@ export default function LearnPage({
     setIsLoading(true);
 
     try {
+      // Nếu đã hoàn thành → gửi ở chế độ hỏi tự do (không kèm problem_context)
+      const body = isCompleted
+        ? { conversation_history: conversationHistory, latest_message: text }
+        : {
+            conversation_history: conversationHistory,
+            latest_message: text,
+            problem_context: {
+              problem: content.problemText,
+              solution: content.correctSolution,
+            },
+          };
+
       const res = await fetch("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversation_history: conversationHistory,
-          latest_message: text,
-          // Gửi ngữ cảnh bài toán để AI biết chính xác vấn đề cần dạy
-          problem_context: {
-            problem: content.problemText,
-            solution: content.correctSolution,
-          },
-        }),
+        body: JSON.stringify(body),
       });
 
       const data: ApiResponse = await res.json();
@@ -193,11 +197,11 @@ export default function LearnPage({
 
       if (data.knowledge_level) setKnowledgeLevel(data.knowledge_level);
 
-      const reflecting = REFLECTION_STATUSES.includes(data.status);
+      const reflecting = !isCompleted && REFLECTION_STATUSES.includes(data.status);
       setIsReflecting(reflecting);
 
-      // Tự động lưu khi học sinh trả lời đúng
-      if (data.status === "correct") {
+      // Chỉ đánh dấu hoàn thành lần đầu khi AI xác nhận đúng
+      if (data.status === "correct" && !isCompleted) {
         setIsCompleted(true);
         await saveHistory(allMessages, newHistory, data.knowledge_level, true);
       }
@@ -369,43 +373,46 @@ export default function LearnPage({
             </div>
 
             {/* Friction Banner */}
-            {isReflecting && !isCompleted && (
+            {isReflecting && (
               <div className="msg-anim" style={{ margin: "0 16px 10px", padding: "11px 16px", borderRadius: 12, border: "1px solid rgba(245,158,11,0.3)", background: "rgba(245,158,11,0.07)", color: "#fbbf24", fontSize: 12.5, fontWeight: 500, lineHeight: 1.6, flexShrink: 0 }}>
                 🔒 <strong>Intentional Friction</strong> — Em hãy tự giải thích lỗi sai trước khi nhận gợi ý
               </div>
             )}
 
-            {/* Input Area */}
-            {!isCompleted && (
-              <div style={{ padding: "10px 14px 14px", borderTop: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.02)", flexShrink: 0 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-end", borderRadius: 18, border: isReflecting ? "1px solid rgba(245,158,11,0.4)" : "1px solid rgba(255,255,255,0.1)", background: isReflecting ? "rgba(245,158,11,0.05)" : "rgba(255,255,255,0.05)", padding: "8px 8px 8px 14px", transition: "all 0.25s", boxShadow: isReflecting ? "0 0 20px rgba(245,158,11,0.08)" : "0 0 20px rgba(99,102,241,0.06)" }}>
-                  <textarea
-                    ref={inputRef}
-                    id="student-input"
-                    value={input}
-                    onChange={(e) => { setInput(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px"; }}
-                    onKeyDown={handleKeyDown}
-                    disabled={isLoading}
-                    rows={1}
-                    placeholder={isReflecting ? "Hãy giải thích lỗi sai của em... (Shift+Enter để xuống dòng)" : "Trả lời, đặt câu hỏi hoặc chia sẻ suy nghĩ của em... (Enter để gửi)"}
-                    style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#f1f5f9", fontSize: 14, lineHeight: 1.6, resize: "none", minHeight: 36, maxHeight: 120, overflowY: "auto", fontFamily: "inherit" }}
-                  />
-                  <button
-                    id="send-button"
-                    onClick={() => sendMessage(input)}
-                    disabled={isLoading || !input.trim()}
-                    aria-label="Gửi"
-                    style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 12, border: "none", cursor: isLoading || !input.trim() ? "not-allowed" : "pointer", background: isLoading || !input.trim() ? "rgba(100,116,139,0.35)" : isReflecting ? "linear-gradient(135deg,#f59e0b,#ea580c)" : "linear-gradient(135deg,#6366f1,#8b5cf6)", color: isLoading || !input.trim() ? "#64748b" : "#fff", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", boxShadow: isLoading || !input.trim() ? "none" : isReflecting ? "0 2px 12px rgba(245,158,11,0.35)" : "0 2px 12px rgba(99,102,241,0.35)" }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 2L11 13" /><path d="M22 2L15 22 11 13 2 9l20-7z" />
-                    </svg>
-                  </button>
-                </div>
-                <p style={{ textAlign: "center", color: "#3d4f6a", fontSize: 11, marginTop: 8, marginBottom: 0 }}>
-                  {isReflecting ? "🔒 Giải thích lỗi sai trước — thầy sẽ gợi ý sau" : "Không cho đáp án trực tiếp · Phương pháp Socratic · Lớp 4–9"}
+            {/* Input Area — luôn hiện, chuyển sang chế độ hỏi tự do sau khi hoàn thành */}
+            <div style={{ padding: "10px 14px 14px", borderTop: `1px solid ${isCompleted ? "rgba(52,211,153,0.15)" : "rgba(255,255,255,0.08)"}`, background: "rgba(255,255,255,0.02)", flexShrink: 0 }}>
+              {isCompleted && (
+                <p style={{ margin: "0 0 8px", textAlign: "center", color: "#34d399", fontSize: 11, fontWeight: 500 }}>
+                  💬 Chế độ hỏi tự do — Em có thể hỏi thêm về bài học này
                 </p>
+              )}
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-end", borderRadius: 18, border: isCompleted ? "1px solid rgba(52,211,153,0.25)" : isReflecting ? "1px solid rgba(245,158,11,0.4)" : "1px solid rgba(255,255,255,0.1)", background: isCompleted ? "rgba(52,211,153,0.04)" : isReflecting ? "rgba(245,158,11,0.05)" : "rgba(255,255,255,0.05)", padding: "8px 8px 8px 14px", transition: "all 0.25s", boxShadow: isCompleted ? "0 0 20px rgba(52,211,153,0.06)" : isReflecting ? "0 0 20px rgba(245,158,11,0.08)" : "0 0 20px rgba(99,102,241,0.06)" }}>
+                <textarea
+                  ref={inputRef}
+                  id="student-input"
+                  value={input}
+                  onChange={(e) => { setInput(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px"; }}
+                  onKeyDown={handleKeyDown}
+                  disabled={isLoading}
+                  rows={1}
+                  placeholder={isCompleted ? "Hỏi thêm về bài học này... (Enter để gửi)" : isReflecting ? "Hãy giải thích lỗi sai của em... (Shift+Enter để xuống dòng)" : "Trả lời, đặt câu hỏi hoặc chia sẻ suy nghĩ của em... (Enter để gửi)"}
+                  style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#f1f5f9", fontSize: 14, lineHeight: 1.6, resize: "none", minHeight: 36, maxHeight: 120, overflowY: "auto", fontFamily: "inherit" }}
+                />
+                <button
+                  id="send-button"
+                  onClick={() => sendMessage(input)}
+                  disabled={isLoading || !input.trim()}
+                  aria-label="Gửi"
+                  style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 12, border: "none", cursor: isLoading || !input.trim() ? "not-allowed" : "pointer", background: isLoading || !input.trim() ? "rgba(100,116,139,0.35)" : isCompleted ? "linear-gradient(135deg,#34d399,#059669)" : isReflecting ? "linear-gradient(135deg,#f59e0b,#ea580c)" : "linear-gradient(135deg,#6366f1,#8b5cf6)", color: isLoading || !input.trim() ? "#64748b" : "#fff", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", boxShadow: isLoading || !input.trim() ? "none" : isCompleted ? "0 2px 12px rgba(52,211,153,0.35)" : isReflecting ? "0 2px 12px rgba(245,158,11,0.35)" : "0 2px 12px rgba(99,102,241,0.35)" }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22 2L11 13" /><path d="M22 2L15 22 11 13 2 9l20-7z" />
+                  </svg>
+                </button>
               </div>
-            )}
+              <p style={{ textAlign: "center", color: "#3d4f6a", fontSize: 11, marginTop: 8, marginBottom: 0 }}>
+                {isCompleted ? "✅ Bài đã hoàn thành — Vẫn có thể hỏi thêm" : isReflecting ? "🔒 Giải thích lỗi sai trước — thầy sẽ gợi ý sau" : "Không cho đáp án trực tiếp · Phương pháp Socratic · Lớp 4–9"}
+              </p>
+            </div>
           </div>
         </div>
       </div>
