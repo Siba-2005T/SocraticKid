@@ -100,7 +100,7 @@ export default async function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {stats.recentSessions.map((s) => (
+              {stats.recentSessions.map((s: { id: string; user: { name: string | null; email: string }; content: { title: string } | null; _count: { messages: number }; isCompleted: boolean; createdAt: Date }) => (
                 <tr key={s.id} style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                   <td style={{ padding: "12px 16px", color: "#c7d2fe", fontSize: 13 }}>{s.user.name ?? s.user.email}</td>
                   <td style={{ padding: "12px 16px", color: "#94a3b8", fontSize: 13 }}>{s.content?.title ?? "Tự do"}</td>

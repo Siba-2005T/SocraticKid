@@ -77,10 +77,10 @@ export default async function ExperimentsPage() {
             <h3 style={{ margin: 0, color: "#f1f5f9", fontSize: 14, fontWeight: 600 }}>📊 Phân bổ Agent Status</h3>
           </div>
           <div style={{ padding: "12px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
-            {data.statusDist.map((s) => {
+            {data.statusDist.map((s: { status: string | null; _count: { id: number } }) => {
               const cfg = STATUS_LABELS[s.status ?? ""] ?? { label: s.status, color: "#64748b", bg: "rgba(100,116,139,0.1)" };
               return (
-                <div key={s.status} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div key={s.status ?? "unknown"} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ padding: "2px 8px", borderRadius: 999, background: cfg.bg, color: cfg.color, fontSize: 11, fontWeight: 600 }}>{cfg.label}</span>
                   <span style={{ color: "#94a3b8", fontSize: 13, fontWeight: 600 }}>{s._count.id}</span>
                 </div>
@@ -96,8 +96,8 @@ export default async function ExperimentsPage() {
             <h3 style={{ margin: 0, color: "#f1f5f9", fontSize: 14, fontWeight: 600 }}>🎓 Phân bổ Trình độ học sinh</h3>
           </div>
           <div style={{ padding: "12px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
-            {data.knowledgeDist.map((k) => (
-              <div key={k.knowledgeLevel} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            {data.knowledgeDist.map((k: { knowledgeLevel: string | null; _count: { id: number } }) => (
+              <div key={k.knowledgeLevel ?? "unknown"} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ color: "#94a3b8", fontSize: 13 }}>
                   {k.knowledgeLevel === "BEGINNER" ? "🟢 Cơ bản" : k.knowledgeLevel === "INTERMEDIATE" ? "🟡 Trung bình" : "🟣 Nâng cao"}
                 </span>
@@ -116,7 +116,7 @@ export default async function ExperimentsPage() {
           <a href="/api/metrics" target="_blank" rel="noreferrer" style={{ color: "#6366f1", fontSize: 12, textDecoration: "none" }}>📥 Xuất JSON →</a>
         </div>
         <div style={{ padding: "12px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-          {data.logs.map((log) => (
+          {data.logs.map((log: { id: string; action: string; createdAt: Date; user: { name: string | null; email: string } | null }) => (
             <div key={log.id} style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(255,255,255,0.03)", display: "flex", gap: 12, alignItems: "flex-start" }}>
               <span style={{ color: "#475569", fontSize: 11, minWidth: 120, flexShrink: 0 }}>
                 {new Date(log.createdAt).toLocaleString("vi-VN")}

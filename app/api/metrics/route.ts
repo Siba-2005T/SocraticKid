@@ -58,7 +58,7 @@ export async function GET() {
     take: 20,
   });
 
-  const hint_distribution = hint_distribution_raw.map((r) => ({
+  const hint_distribution = hint_distribution_raw.map((r: { sessionId: string; _count: { id: number } }) => ({
     sessionId: r.sessionId,
     hint_count: r._count.id,
   }));
@@ -116,11 +116,11 @@ export async function GET() {
     },
     distributions: {
       hint_per_session: hint_distribution,
-      knowledge_levels: knowledge_level_dist.map((r) => ({
+      knowledge_levels: knowledge_level_dist.map((r: { knowledgeLevel: string | null; _count: { id: number } }) => ({
         level: r.knowledgeLevel,
         count: r._count.id,
       })),
-      agent_statuses: status_distribution.map((r) => ({
+      agent_statuses: status_distribution.map((r: { status: string | null; _count: { id: number } }) => ({
         status: r.status,
         count: r._count.id,
       })),
