@@ -1,27 +1,22 @@
 # =============================================================================
-# Hugging Face Spaces — Dockerfile cho SocraticKid Backend
-# Hugging Face dùng file này để đóng gói và chạy server Python
+# SocraticKid Backend — Dockerfile (Koyeb / Render / Docker chung)
 # =============================================================================
 
 FROM python:3.11-slim
-
-# Tạo user không phải root (bắt buộc cho Hugging Face Spaces)
-RUN useradd -m -u 1000 user
-USER user
 
 # Đặt thư mục làm việc
 WORKDIR /app
 
 # Copy và cài thư viện
-COPY --chown=user requirements.txt .
+COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # Copy toàn bộ code
-COPY --chown=user . .
+COPY . .
 
-# Mở cổng 7860 (cổng mặc định của Hugging Face Spaces)
-EXPOSE 7860
+# Mở cổng 8000
+EXPOSE 8000
 
 # Lệnh khởi động server
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
