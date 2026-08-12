@@ -1,0 +1,185 @@
+// =============================================================================
+// SocraticKid — Prisma Schema v2
+// Database: Neon Serverless PostgreSQL
+// Thay đổi v2:
+//   + Account, Session, VerificationToken (NextAuth PrismaAdapter)
+//   + User: passwordHash → optional, thêm image + emailVerified
+//   + ChatMessage: thêm attachmentUrl, attachmentType (Multimodal)
+//   + ConceptMastery: AI Adaptive Learning tracking
+// =============================================================================
+
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum KnowledgeLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum AgentStatus {
+  GREETING
+  OFF_TOPIC
+  CORRECT
+  WRONG_FIRST_ATTEMPT
+  REFLECTION_REQUIRED
+  REFLECTION_WEAK
+  HINT
+  CHAT
+}
+
+// ─── Core Models ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?           // NextAuth yêu cầu
+  image         String?             // Avatar từ Google OAuth
+  passwordHash  String?             // Optional: null khi dùng Google OAuth
+  role          Role      @default(STUDENT)
+  gradeLevel    Int       @default(6)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts       Account[]
+  sessions       Session[]
+  chatSessions   ChatSession[]
+  systemLogs     SystemLog[]
+  conceptMastery ConceptMastery[]
+}
+
+// ─── NextAuth Models (bắt buộc cho PrismaAdapter) ────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Learning Models ──────────────────────────────────────────────────────────
+
+model LearningContent {
+  id              String   @id @default(cuid())
+  title           String
+  subject         String
+  grade           Int
+  problemText     String   @db.Text
+  correctSolution String   @db.Text
+  isPublished     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  chatSessions ChatSession[]
+}
+
+model ChatSession {
+  id             String          @id @default(cuid())
+  userId         String
+  contentId      String?
+  knowledgeLevel KnowledgeLevel? @default(BEGINNER)
+  isCompleted    Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content  LearningContent? @relation(fields: [contentId], references: [id])
+  messages ChatMessage[]
+}
+
+model ChatMessage {
+  id             String          @id @default(cuid())
+  sessionId      String
+  sender         String          // "student" | "tutor"
+  text           String          @db.Text
+  status         AgentStatus?
+  knowledgeLevel KnowledgeLevel?
+  // ── Multimodal attachment ─────────────────────────────
+  attachmentUrl  String?         // URL hoặc base64 data URI
+  attachmentType String?         // "image/jpeg" | "image/png" | "application/pdf" | ...
+  // ─────────────────────────────────────────────────────
+  createdAt      DateTime        @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// ─── AI Adaptive Learning ─────────────────────────────────────────────────────
+
+/// Theo dõi mức độ nắm vững từng khái niệm của học sinh
+/// Key: "<subject>:<conceptSlug>" — e.g. "math:phan-so", "science:quang-hop"
+model ConceptMastery {
+  id           String   @id @default(cuid())
+  userId       String
+  conceptKey   String   // "<subject>:<slug>"
+  conceptLabel String   // Tên hiển thị, e.g. "Phân số"
+  subject      String   // "Math" | "Science" | "English"
+  // Điểm mastery 0.0 → 1.0 (0: chưa biết, 1.0: thành thạo)
+  masteryScore Float    @default(0.0)
+  // Số lần tương tác
+  correctCount Int      @default(0)
+  wrongCount   Int      @default(0)
+  // Lần cuối ôn tập (dùng cho spaced repetition)
+  lastReviewed DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, conceptKey])
+  @@index([userId, subject])
+}
+
+// ─── System ───────────────────────────────────────────────────────────────────
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}

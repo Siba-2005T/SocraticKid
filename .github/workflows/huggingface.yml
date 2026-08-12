@@ -1,0 +1,27 @@
+name: Deploy Backend to Hugging Face Spaces
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**' # Chỉ chạy khi có thay đổi trong thư mục backend
+
+jobs:
+  sync-to-hub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Push to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          # Cài đặt huggingface_hub
+          pip install huggingface_hub
+          
+          # Đẩy thư mục backend lên repo của Hugging Face
+          huggingface-cli upload SocraticKid/backend ./backend . --repo-type space --token $HF_TOKEN

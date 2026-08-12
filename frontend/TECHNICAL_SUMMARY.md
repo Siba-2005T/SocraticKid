@@ -353,4 +353,4 @@ Before deploying the application to Vercel, the following pending items require 
    - [ ] In `app/api/tutor/route.ts`, verify that `gemini-3.1-flash-lite` or `gemini-1.5-flash` model name matches your Google AI Studio key permissions.
 
 ---
-*End of Technical Summary.*
+*End of Technical Summary.
