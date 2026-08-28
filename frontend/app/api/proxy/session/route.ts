@@ -5,6 +5,8 @@
 // =============================================================================
 
 import { NextRequest, NextResponse } from "next/server";
+
+export const dynamic = 'force-dynamic';
 import { getToken } from "next-auth/jwt";
 
 const PYTHON_API = process.env.PYTHON_API_INTERNAL ?? "http://localhost:8000";
@@ -34,6 +36,20 @@ async function forwardToPython(req: NextRequest, method: string) {
 
   const data = await pythonRes.json().catch(() => ({}));
   return NextResponse.json(data, { status: pythonRes.status });
+}
+
+export async function GET(req: NextRequest) {
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET! });
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) {
+    headers["X-User-Id"] = (token.id as string) ?? (token.sub as string) ?? "";
+    headers["X-User-Role"] = (token.role as string) ?? "STUDENT";
+  }
+  const pythonRes = await fetch(`${PYTHON_API}/api/session`, { method: "GET", headers })
+    .catch(() => null);
+  if (!pythonRes) return NextResponse.json([], { status: 200 });
+  const data = await pythonRes.json().catch(() => []);
+  return NextResponse.json(Array.isArray(data) ? data : [], { status: 200 });
 }
 
 export async function POST(req: NextRequest) {

@@ -1,6 +1,6 @@
 # =============================================================================
 # SocraticKid Backend — Database Models (SQLAlchemy)
-# Dịch trực tiếp từ prisma/schema.prisma sang Python
+# Đồng bộ với prisma/schema.prisma v4
 # Dùng chung Database Neon với Next.js (chỉ thêm bảng, không xóa bảng cũ)
 # =============================================================================
 
@@ -47,14 +47,34 @@ class KnowledgeLevelEnum:
 
 
 class AgentStatusEnum:
-    GREETING = "GREETING"
-    OFF_TOPIC = "OFF_TOPIC"
-    CORRECT = "CORRECT"
-    WRONG_FIRST_ATTEMPT = "WRONG_FIRST_ATTEMPT"
-    REFLECTION_REQUIRED = "REFLECTION_REQUIRED"
-    REFLECTION_WEAK = "REFLECTION_WEAK"
-    HINT = "HINT"
-    CHAT = "CHAT"
+    GREETING              = "GREETING"
+    OFF_TOPIC             = "OFF_TOPIC"
+    CORRECT               = "CORRECT"
+    WRONG_FIRST_ATTEMPT   = "WRONG_FIRST_ATTEMPT"
+    REFLECTION_REQUIRED   = "REFLECTION_REQUIRED"
+    REFLECTION_WEAK       = "REFLECTION_WEAK"
+    HINT                  = "HINT"
+    CHAT                  = "CHAT"
+
+
+# ─── Enums cho Multi-Agent Workflow (v4 — AI Router) ─────────────────────────────────────
+class AgentRoleEnum:
+    """Vai trò của từng agent trong AI Router. Khớp với comment enum trong Prisma."""
+    ORCHESTRATOR      = "ORCHESTRATOR"      # Điều phối, phân loại task
+    KNOWLEDGE_TRACING = "KNOWLEDGE_TRACING" # Đánh giá mức độ hiểu biết của học sinh
+    MISCONCEPTION     = "MISCONCEPTION"     # Phân tích lỗi sai của học sinh
+    SCAFFOLDING       = "SCAFFOLDING"       # Tạo gợi ý Socratic (hint)
+    SAFETY            = "SAFETY"            # Kiểm tra an toàn nội dung
+    REFLECTION        = "REFLECTION"        # Đánh giá chất lượng phản tư của học sinh
+    REVIEWER          = "REVIEWER"          # Kiểm duyệt output cuối trước khi gửi cho học sinh
+
+
+class AgentActionEnum:
+    """Hành động cụ thể mà agent thực hiện. Lưu bằng String trong DB."""
+    ASSIGN = "ASSIGN"  # Orchestrator giao việc cho Agent chuyên biệt
+    SUBMIT = "SUBMIT"  # Agent nộp kết quả cho Reviewer
+    REJECT = "REJECT"  # Reviewer từ chối output (vi phạm sư phạm)
+    PASS   = "PASS"    # Reviewer chấp thuận output
 
 
 # ─── Model: User ──────────────────────────────────────────────────────────────
@@ -101,6 +121,8 @@ class ChatSession(Base):
     id             = Column(String, primary_key=True)
     userId         = Column(String, ForeignKey("User.id", ondelete="CASCADE"), nullable=False)
     contentId      = Column(String, ForeignKey("LearningContent.id"), nullable=True)
+    title          = Column(String, nullable=True)
+    isPinned       = Column(Boolean, default=False)
     knowledgeLevel = Column(String, default="BEGINNER")  # String để tránh xung đột Prisma enum
     isCompleted    = Column(Boolean, default=False)
     createdAt      = Column(DateTime, default=datetime.utcnow)
@@ -108,7 +130,8 @@ class ChatSession(Base):
 
     user     = relationship("User", back_populates="chat_sessions")
     content  = relationship("LearningContent", back_populates="chat_sessions")
-    messages = relationship("ChatMessage", back_populates="session")
+    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
+    internal_logs = relationship("AgentInternalLog", back_populates="session", cascade="all, delete-orphan")
 
 
 # ─── Model: ChatMessage ───────────────────────────────────────────────────────
@@ -149,4 +172,31 @@ class ConceptMastery(Base):
     __table_args__ = (
         UniqueConstraint("userId", "conceptKey", name="ConceptMastery_userId_conceptKey_key"),
         Index("ConceptMastery_userId_subject_idx", "userId", "subject"),
+    )
+
+
+# ─── Model: AgentInternalLog (v4 — AI Router Multi-Agent Workflow) ─────────────────
+
+class AgentInternalLog(Base):
+    """
+    Lưu toàn bộ giao tiếp nội bộ giữa các Agent trong một lượt xử lý.
+    Khớp hoàn toàn với Prisma model AgentInternalLog v4.
+    agentRole và action được lưu dưới dạng String — không dùng SQLAlchemy Enum type.
+    """
+    __tablename__ = "AgentInternalLog"
+
+    id              = Column(String, primary_key=True)                           # cuid() từ Python
+    sessionId       = Column(String, ForeignKey("ChatSession.id", ondelete="CASCADE"), nullable=False)
+    agentRole       = Column(String, nullable=False)  # Hợp lệ: AgentRoleEnum.*
+    action          = Column(String, nullable=False)  # Hợp lệ: AgentActionEnum.*
+    content         = Column(Text, nullable=False)    # Nội dung phân việc / bản nháp / lý do reject
+    confidenceScore = Column(Float, nullable=True)    # Điểm Reviewer (0.0 – 1.0), None nếu chưa chấm
+    iteration       = Column(Integer, default=1)      # Vòng lặp thứ mấy (từ 1)
+    createdAt       = Column(DateTime, default=datetime.utcnow)
+
+    session = relationship("ChatSession", back_populates="internal_logs")
+
+    __table_args__ = (
+        Index("AgentInternalLog_sessionId_idx", "sessionId"),
+        Index("AgentInternalLog_sessionId_agentRole_idx", "sessionId", "agentRole"),
     )

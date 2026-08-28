@@ -1,13 +1,19 @@
 # =============================================================================
-# SocraticKid Backend — API Routes: Tutor (AI Multi-Agent)
-# POST /api/tutor → Gọi Gemini AI và trả về phản hồi từ 5 agent
-# Dịch hoàn toàn từ app/api/tutor/route.ts
+# SocraticKid Backend — API Routes: Tutor (AI Router + Multi-Agent Workflow v4)
+#
+# Kiến trúc AI Router:
+#   Orchestrator phân loại → 1 trong 5 Specialized Agent sinh bản nháp
+#   → Reviewer chấm confidence_score → PASS (≥0.8) hoặc REJECT (<0.8)
+#   → Nếu REJECT: truyền reject_reason cho Agent sửa lại (tối đa MAX_RETRIES vòng)
+#   → Nếu vượt ngưỡng: trả fallback an toàn
+#
+# Mọi bước đều ghi AgentInternalLog vào DB (Admin UI truy vết được).
 # =============================================================================
 
 import json
 import re
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
@@ -17,26 +23,36 @@ from datetime import datetime
 import google.generativeai as genai
 
 from config import settings
-from database import get_db, ConceptMastery, KnowledgeLevelEnum
+from database import get_db, ConceptMastery, AgentInternalLog, AgentRoleEnum, AgentActionEnum
 from auth import get_optional_user
-from agent_prompts import build_multi_agent_prompt
+from agent_prompts import (
+    build_orchestrator_prompt,
+    build_specialized_agent_prompt,
+    build_reviewer_prompt,
+    _format_history,
+)
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor AI"])
 
+# ─── Hằng số ──────────────────────────────────────────────────────────────────
+MAX_RETRIES = 3          # Số vòng lặp tối đa Specialized Agent ↔ Reviewer
+PASS_THRESHOLD = 0.8     # Ngưỡng confidence_score để Reviewer PASS
+
 # ─── Cấu hình Gemini ──────────────────────────────────────────────────────────
 genai.configure(api_key=settings.GEMINI_API_KEY)
-model = genai.GenerativeModel(
+
+_model = genai.GenerativeModel(
     model_name="gemini-flash-lite-latest",
     generation_config=genai.GenerationConfig(
-        temperature=0.4,
+        temperature=0.3,
         top_p=0.9,
         max_output_tokens=1024,
         response_mime_type="application/json",
     ),
 )
 
-
 # ─── Pydantic Schemas ─────────────────────────────────────────────────────────
+
 class ConversationMessage(BaseModel):
     role: str   # "student" | "tutor"
     text: str
@@ -48,34 +64,109 @@ class AttachmentInput(BaseModel):
 
 
 class TutorRequest(BaseModel):
+    session_id: Optional[str] = None           # Dùng để ghi AgentInternalLog
     conversation_history: list[ConversationMessage]
     latest_message: str
     problem_context: Optional[dict] = None
     attachment: Optional[AttachmentInput] = None
 
 
-# ─── Helpers ─────────────────────────────────────────────────────────────────
-def is_quota_error(error: Exception) -> bool:
+# ─── Helpers nội bộ ───────────────────────────────────────────────────────────
+
+def _is_quota_error(error: Exception) -> bool:
     msg = str(error).lower()
     return "429" in msg or "too many requests" in msg or "quota" in msg
 
 
-def clean_json_response(text: str) -> dict:
-    """Làm sạch response từ Gemini và parse thành dict."""
-    cleaned = re.sub(r"^```json\s*", "", text, flags=re.IGNORECASE)
-    cleaned = re.sub(r"^```\s*", "", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r"```\s*$", "", cleaned, flags=re.IGNORECASE)
+def _safe_parse_json(text: str) -> dict:
+    """
+    Parse JSON an toàn từ LLM response.
+    Loại bỏ markdown code block nếu LLM vẫn bọc vào.
+    Raise ValueError nếu hoàn toàn không parse được.
+    """
+    if not text:
+        raise ValueError("LLM trả về chuỗi rỗng")
+    cleaned = re.sub(r"^```(?:json)?\s*", "", text.strip(), flags=re.IGNORECASE)
+    cleaned = re.sub(r"```\s*$", "", cleaned.strip())
     return json.loads(cleaned.strip())
 
 
-def get_mastery_context(db: Session, user_id: str) -> str:
-    """Lấy lịch sử kiến thức của học sinh để làm context cho AI."""
+def _call_llm(prompt: str, attachment: Optional[AttachmentInput] = None) -> dict:
+    """
+    Gọi Gemini LLM đồng bộ (sync) — được wrap qua asyncio.to_thread bởi caller.
+    Tự động retry 1 lần nếu lỗi không phải quota.
+    """
+    parts: list = [prompt]
+    if attachment and attachment.base64 and attachment.mimeType:
+        parts.append({
+            "inline_data": {
+                "mime_type": attachment.mimeType,
+                "data": attachment.base64,
+            }
+        })
+
+    last_err: Exception | None = None
+    for attempt in range(1, 3):
+        try:
+            response = _model.generate_content(
+                parts,
+                request_options={"timeout": 35},
+            )
+            return _safe_parse_json(response.text)
+        except Exception as err:
+            last_err = err
+            print(f"[LLM] attempt {attempt} failed: {type(err).__name__}: {err}")
+            if _is_quota_error(err):
+                raise
+            if attempt < 2:
+                import time
+                time.sleep(1.0)
+    raise last_err  # type: ignore[misc]
+
+
+def _write_log(
+    db: Session,
+    *,
+    session_id: Optional[str],
+    agent_role: str,
+    action: str,
+    content: str,
+    iteration: int = 1,
+    confidence_score: Optional[float] = None,
+) -> None:
+    """
+    Ghi một bản ghi AgentInternalLog vào DB.
+    No-op nếu session_id là None (guest không đăng nhập).
+    Commit ngay sau mỗi ghi để đảm bảo log không mất khi workflow crash.
+    """
+    if not session_id:
+        return
+    try:
+        log = AgentInternalLog(
+            id=str(uuid.uuid4()),
+            sessionId=session_id,
+            agentRole=agent_role,
+            action=action,
+            content=content[:4000],       # Giới hạn tránh bản ghi quá dài
+            confidenceScore=confidence_score,
+            iteration=iteration,
+            createdAt=datetime.utcnow(),
+        )
+        db.add(log)
+        db.commit()
+    except Exception as e:
+        print(f"[AgentLog] write failed (non-critical): {e}")
+        db.rollback()
+
+
+def _get_mastery_context(db: Session, user_id: str) -> str:
+    """Lấy lịch sử nắm vững khái niệm chưa thành thạo của học sinh làm context."""
     try:
         masteries = (
             db.query(ConceptMastery)
             .filter(
                 ConceptMastery.userId == user_id,
-                ConceptMastery.masteryScore < 0.8,  # Chỉ lấy khái niệm chưa thành thạo
+                ConceptMastery.masteryScore < 0.8,
             )
             .order_by(ConceptMastery.lastReviewed.asc())
             .limit(5)
@@ -88,21 +179,21 @@ def get_mastery_context(db: Session, user_id: str) -> str:
             for m in masteries
         ])
     except Exception:
-        return ""  # Không block request nếu DB lỗi
+        return ""
 
 
-def upsert_mastery(db: Session, user_id: str, parsed: dict) -> None:
-    """Cập nhật ConceptMastery sau mỗi tương tác (fire-and-forget)."""
-    concept_key = parsed.get("concept_key")
+def _upsert_mastery(db: Session, user_id: str, parsed: dict) -> None:
+    """Cập nhật ConceptMastery sau mỗi tương tác. Fire-and-forget, không block."""
+    concept_key   = parsed.get("concept_key")
     concept_label = parsed.get("concept_label")
-    subject = parsed.get("subject")
-    ai_status = parsed.get("status", "")
+    subject       = parsed.get("subject")
+    ai_status     = parsed.get("status", "")
 
     if not concept_key or not concept_label or not subject:
         return
 
     is_correct = ai_status == "correct"
-    is_wrong = ai_status in ["wrong_first_attempt", "reflection_required", "reflection_weak", "hint"]
+    is_wrong   = ai_status in ["wrong_first_attempt", "reflection_required", "reflection_weak", "hint"]
     if not is_correct and not is_wrong:
         return
 
@@ -114,15 +205,15 @@ def upsert_mastery(db: Session, user_id: str, parsed: dict) -> None:
 
         if existing:
             existing.lastReviewed = datetime.utcnow()
-            existing.updatedAt = datetime.utcnow()
+            existing.updatedAt    = datetime.utcnow()
             if is_correct:
                 existing.correctCount += 1
-                existing.masteryScore = min(1.0, existing.masteryScore + 0.15)
+                existing.masteryScore  = min(1.0, existing.masteryScore + 0.15)
             else:
-                existing.wrongCount += 1
-                existing.masteryScore = max(0.0, existing.masteryScore - 0.05)
+                existing.wrongCount   += 1
+                existing.masteryScore  = max(0.0, existing.masteryScore - 0.05)
         else:
-            new_mastery = ConceptMastery(
+            db.add(ConceptMastery(
                 id=str(uuid.uuid4()),
                 userId=user_id,
                 conceptKey=concept_key,
@@ -134,74 +225,312 @@ def upsert_mastery(db: Session, user_id: str, parsed: dict) -> None:
                 lastReviewed=datetime.utcnow(),
                 createdAt=datetime.utcnow(),
                 updatedAt=datetime.utcnow(),
-            )
-            db.add(new_mastery)
-
+            ))
         db.commit()
     except Exception as e:
-        print(f"[ConceptMastery upsert error]: {e}")
+        print(f"[Mastery] upsert error: {e}")
         db.rollback()
 
 
-# ─── POST Handler ─────────────────────────────────────────────────────────────
+# ─── AI Router Workflow (sync — chạy trong asyncio thread pool) ───────────────
+
+def _run_ai_router_workflow(
+    *,
+    session_id: Optional[str],
+    history: list[dict],
+    user_message: str,
+    mastery_context: str,
+    problem_context: Optional[dict],
+    attachment: Optional[AttachmentInput],
+    db: Session,
+) -> dict:
+    """
+    Điều phối toàn bộ AI Router Workflow. Chạy đồng bộ (sync).
+    Được gọi qua asyncio.to_thread() từ endpoint async để không block event loop.
+
+    Luồng thực thi:
+      BƯỚC 1 — Orchestrator phân loại tin nhắn, chọn 1 trong 5 Specialized Agent
+      BƯỚC 2 — While loop (tối đa MAX_RETRIES = 3 vòng):
+        ↳ BƯỚC 2a — Specialized Agent sinh bản nháp (draft_response)
+        ↳ BƯỚC 2b — Reviewer chấm confidence_score
+            → PASS (≥ PASS_THRESHOLD): ghi log, break, trả về draft_response
+            → REJECT (< PASS_THRESHOLD): ghi log + reject_reason, iteration += 1
+      BƯỚC 3 — Fallback an toàn nếu vượt ngưỡng MAX_RETRIES
+    """
+
+    history_text = _format_history(history)
+
+    # ════════════════════════════════════════════════════════════════════════════
+    # BƯỚC 1: ORCHESTRATOR — phân loại và giao task
+    # ════════════════════════════════════════════════════════════════════════════
+    orchestrator_prompt = build_orchestrator_prompt(history_text, user_message, problem_context=problem_context)
+    try:
+        orch_result = _call_llm(orchestrator_prompt)
+    except Exception as e:
+        print(f"[Orchestrator] LLM call failed, using fallback: {e}")
+        # Fallback mặc định khi Orchestrator LLM lỗi
+        orch_result = {
+            "selected_agent": "SCAFFOLDING",
+            "task_description": f"Học sinh vừa nhắn: '{user_message}'. Hãy hỗ trợ theo phương pháp Socratic.",
+        }
+
+    selected_agent   = orch_result.get("selected_agent", "SCAFFOLDING")
+    task_description = orch_result.get("task_description", f"Hỗ trợ học sinh: {user_message}")
+
+    # Validate selected_agent — fallback về SCAFFOLDING nếu giá trị không hợp lệ
+    valid_agents = {"KNOWLEDGE_TRACING", "MISCONCEPTION", "SCAFFOLDING", "SAFETY", "REFLECTION"}
+    if selected_agent not in valid_agents:
+        print(f"[Orchestrator] Invalid agent '{selected_agent}', defaulting to SCAFFOLDING")
+        selected_agent = "SCAFFOLDING"
+
+    # Lưu log: Orchestrator ASSIGN
+    _write_log(
+        db,
+        session_id=session_id,
+        agent_role=AgentRoleEnum.ORCHESTRATOR,
+        action=AgentActionEnum.ASSIGN,
+        content=json.dumps({
+            "selected_agent": selected_agent,
+            "task_description": task_description,
+        }, ensure_ascii=False),
+        iteration=0,
+    )
+
+    print(f"[Orchestrator] → {selected_agent}: {task_description[:80]}...")
+
+    # ════════════════════════════════════════════════════════════════════════════
+    # BƯỚC 2: VÒNG LẶP Specialized Agent ↔ Reviewer (Throttling MAX_RETRIES)
+    # ════════════════════════════════════════════════════════════════════════════
+    iteration    = 1
+    reject_reason: Optional[str] = None   # Lý do Reviewer từ chối, truyền cho vòng sau
+    final_draft: Optional[str]   = None   # Bản nháp cuối đã được PASS
+    knowledge_level_estimate: Optional[str] = None
+
+    while iteration <= MAX_RETRIES:
+
+        # ── BƯỚC 2a: Specialized Agent sinh bản nháp ────────────────────────
+        agent_prompt = build_specialized_agent_prompt(
+            agent_role=selected_agent,
+            task_description=task_description,
+            history=history,
+            latest_message=user_message,
+            reject_reason=reject_reason,
+            problem_context=problem_context,
+        )
+        try:
+            agent_result = _call_llm(
+                agent_prompt,
+                attachment if iteration == 1 else None,   # Chỉ truyền attachment ở vòng đầu
+            )
+        except Exception as e:
+            print(f"[{selected_agent}] iter={iteration} LLM error: {e}")
+            break  # Thoát vòng lặp, sẽ rơi vào fallback
+
+        draft_response = agent_result.get("draft_response", "")
+        internal_scratchpad = agent_result.get("internal_scratchpad", "")
+        knowledge_level_estimate = agent_result.get("knowledge_level_estimate")
+
+        # Log scratchpad để debug (không bao giờ gửi cho học sinh)
+        if internal_scratchpad:
+            print(f"[{selected_agent}] iter={iteration} SCRATCHPAD: {internal_scratchpad[:120]}...")
+
+
+        # Lưu log: Specialized Agent SUBMIT
+        _write_log(
+            db,
+            session_id=session_id,
+            agent_role=selected_agent,
+            action=AgentActionEnum.SUBMIT,
+            content=draft_response[:2000],
+            iteration=iteration,
+        )
+
+        print(f"[{selected_agent}] iter={iteration} SUBMIT: {draft_response[:60]}...")
+
+        # ── BƯỚC 2b: Reviewer chấm điểm bản nháp ───────────────────────────
+        reviewer_prompt = build_reviewer_prompt(
+            latest_message=user_message,
+            draft_response=draft_response,
+            problem_context=problem_context,
+        )
+        try:
+            reviewer_result = _call_llm(reviewer_prompt)
+        except Exception as e:
+            # Nếu Reviewer LLM lỗi → mặc định PASS để không block học sinh
+            print(f"[Reviewer] iter={iteration} LLM error, defaulting to PASS: {e}")
+            reviewer_result = {
+                "decision": "PASS",
+                "confidence_score": 0.85,
+                "reject_reason": None,
+            }
+
+        decision         = reviewer_result.get("decision", "PASS").upper()
+        confidence_score = float(reviewer_result.get("confidence_score", 0.85))
+        reviewer_reason  = reviewer_result.get("reject_reason") or ""
+
+        # Enforce ngưỡng: nếu confidence_score >= PASS_THRESHOLD thì PASS dù decision là gì
+        if confidence_score >= PASS_THRESHOLD:
+            decision = "PASS"
+        else:
+            decision = "REJECT"
+
+        if decision == "PASS":
+            # ── PASS: ghi log, break, lưu kết quả ────────────────────────────
+            _write_log(
+                db,
+                session_id=session_id,
+                agent_role=AgentRoleEnum.REVIEWER,
+                action=AgentActionEnum.PASS,
+                content=f"PASS tại vòng {iteration} | confidence={confidence_score:.2f}",
+                iteration=iteration,
+                confidence_score=confidence_score,
+            )
+            print(f"[Reviewer] PASS iter={iteration} confidence={confidence_score:.2f}")
+            final_draft = draft_response
+            break
+
+        else:
+            # ── REJECT: ghi log, cập nhật reject_reason, tiếp tục vòng lặp ──
+            _write_log(
+                db,
+                session_id=session_id,
+                agent_role=AgentRoleEnum.REVIEWER,
+                action=AgentActionEnum.REJECT,
+                content=reviewer_reason[:2000],
+                iteration=iteration,
+                confidence_score=confidence_score,
+            )
+            print(
+                f"[Reviewer] REJECT iter={iteration} "
+                f"confidence={confidence_score:.2f}: {reviewer_reason[:80]}..."
+            )
+            reject_reason = reviewer_reason or "Bản nháp vi phạm nguyên tắc sư phạm. Hãy viết lại."
+            iteration += 1
+
+    # ════════════════════════════════════════════════════════════════════════════
+    # BƯỚC 3: FALLBACK — khi đã hết MAX_RETRIES mà chưa có bản nháp được PASS
+    # ════════════════════════════════════════════════════════════════════════════
+    if final_draft is None:
+        print(f"[Workflow] MAX_RETRIES={MAX_RETRIES} reached — safe fallback triggered")
+        _write_log(
+            db,
+            session_id=session_id,
+            agent_role=AgentRoleEnum.ORCHESTRATOR,
+            action=AgentActionEnum.ASSIGN,
+            content=f"FALLBACK sau {MAX_RETRIES} vòng REJECT liên tiếp. Agent: {selected_agent}",
+            iteration=MAX_RETRIES,
+        )
+        return {
+            "status":          "chat",
+            "message":         "Thầy đang xem xét câu trả lời này kỹ hơn, em chờ thầy chút nhé! 🤔",
+            "knowledge_level": None,
+            "concept_key":     None,
+            "concept_label":   None,
+            "subject":         None,
+        }
+
+    # Trả về kết quả cuối từ Specialized Agent đã được PASS
+    return {
+        "status":          _map_agent_to_status(selected_agent),
+        "message":         final_draft,
+        "knowledge_level": _normalize_knowledge_level(knowledge_level_estimate),
+        "concept_key":     None,
+        "concept_label":   None,
+        "subject":         None,
+    }
+
+
+def _map_agent_to_status(agent_role: str) -> str:
+    """Map tên Specialized Agent sang AgentStatus string cho Frontend."""
+    return {
+        "KNOWLEDGE_TRACING": "chat",
+        "MISCONCEPTION":     "wrong_first_attempt",
+        "SCAFFOLDING":       "hint",
+        "SAFETY":            "off_topic",
+        "REFLECTION":        "reflection_required",
+    }.get(agent_role, "chat")
+
+
+def _normalize_knowledge_level(raw: Optional[str]) -> Optional[str]:
+    """Chuẩn hóa knowledge_level_estimate từ Agent về giá trị hợp lệ."""
+    if not raw:
+        return None
+    mapping = {
+        "BEGINNER":     "beginner",
+        "INTERMEDIATE": "intermediate",
+        "ADVANCED":     "advanced",
+        "beginner":     "beginner",
+        "intermediate": "intermediate",
+        "advanced":     "advanced",
+    }
+    return mapping.get(raw.strip())
+
+
+# ─── POST /api/tutor ──────────────────────────────────────────────────────────
+
 @router.post("")
-def call_tutor(
+async def call_tutor(
     body: TutorRequest,
     db: Session = Depends(get_db),
     current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """
-    Endpoint chính: nhận tin nhắn học sinh → gọi Gemini AI (5 agent) → trả phản hồi.
-    current_user là optional: học sinh chưa đăng nhập vẫn có thể dùng (không lưu mastery).
+    Endpoint chính nhận tin nhắn học sinh → AI Router Workflow → trả phản hồi.
+
+    - Guest (chưa đăng nhập): vẫn hoạt động, AgentInternalLog không được ghi.
+    - User đã đăng nhập: lưu đầy đủ AgentInternalLog + cập nhật ConceptMastery.
+    - Toàn bộ LLM calls chạy trong asyncio.to_thread → không block FastAPI event loop.
     """
-    user_id = current_user["id"] if current_user else None
+    user_id    = current_user["id"] if current_user else None
+    session_id = body.session_id
 
-    # Lấy mastery context (chỉ khi đã đăng nhập)
-    mastery_context = get_mastery_context(db, user_id) if user_id else ""
-
-    # Build prompt
+    mastery_context = _get_mastery_context(db, user_id) if user_id else ""
     history = [m.model_dump() for m in body.conversation_history]
-    prompt = build_multi_agent_prompt(history, body.latest_message, mastery_context)
+    problem_context = body.problem_context  # Optional[dict] — đề bài + correctSolution
 
-    # Xây dựng parts (text + hình ảnh đính kèm nếu có)
-    parts = [prompt]
-    if body.attachment and body.attachment.base64 and body.attachment.mimeType:
-        parts.append({
-            "inline_data": {
-                "mime_type": body.attachment.mimeType,
-                "data": body.attachment.base64,
-            }
-        })
+    try:
+        # Chạy toàn bộ AI Router Workflow trong thread pool
+        # timeout=120s: 3 vòng × (35s Specialized Agent + 35s Reviewer) = ~210s tối đa,
+        # nhưng trên thực tế LLM thường trả về trong 10–20s nên 120s là đủ an toàn.
+        final_result = await asyncio.wait_for(
+            asyncio.to_thread(
+                _run_ai_router_workflow,
+                session_id=session_id,
+                history=history,
+                user_message=body.latest_message,
+                mastery_context=mastery_context,
+                problem_context=problem_context,
+                attachment=body.attachment,
+                db=db,
+            ),
+            timeout=120.0,
+        )
 
-    # Gọi Gemini (thử 2 lần nếu lỗi không phải quota)
-    last_error = None
-    for attempt in range(1, 3):
-        try:
-            response = model.generate_content(parts)
-            parsed = clean_json_response(response.text)
+        # Cập nhật ConceptMastery dựa trên kết quả cuối (fire-and-forget)
+        if user_id:
+            _upsert_mastery(db, user_id, final_result)
 
-            # Cập nhật ConceptMastery (fire-and-forget)
-            if user_id:
-                upsert_mastery(db, user_id, parsed)
+        return {
+            "status":          final_result.get("status", "chat"),
+            "message":         final_result.get("message", ""),
+            "knowledge_level": final_result.get("knowledge_level"),
+        }
 
-            # Chỉ trả về các field cần thiết cho Frontend
-            return {
-                "status": parsed.get("status", "chat"),
-                "message": parsed.get("message", ""),
-                "knowledge_level": parsed.get("knowledge_level"),
-            }
-        except Exception as err:
-            last_error = err
-            if is_quota_error(err):
-                raise HTTPException(
-                    status_code=429,
-                    detail="⚠️ Hệ thống đang tạm thời bận. Em thử lại sau 10–15 giây nhé!",
-                )
-            if attempt < 2:
-                import time
-                time.sleep(1.5)  # Chờ 1.5 giây trước khi thử lại
-
-    raise HTTPException(
-        status_code=500,
-        detail=f"Đã xảy ra lỗi: {str(last_error)}",
-    )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="⏳ Thầy đang suy nghĩ hơi lâu, em thử lại nhé! (AI Workflow timeout 120s)",
+        )
+    except HTTPException:
+        raise
+    except Exception as err:
+        print(f"[call_tutor] UNHANDLED: {type(err).__name__}: {err}")
+        if _is_quota_error(err):
+            raise HTTPException(
+                status_code=429,
+                detail="⚠️ Hệ thống đang tạm thời bận. Em thử lại sau 10–15 giây nhé!",
+            )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Đã xảy ra lỗi nội bộ: {type(err).__name__}",
+        )

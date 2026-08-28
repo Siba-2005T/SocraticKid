@@ -1,6 +1,13 @@
 // =============================================================================
-// SocraticKid — Prisma Schema v2
+// SocraticKid — Prisma Schema v4
 // Database: Neon Serverless PostgreSQL
+// Thay đổi v4:
+//   + AgentRole: Mở rộng sang 7 agent chuyên biệt (AI Router Architecture)
+//   + AgentInternalLog: Bổ sung confidenceScore, xóa messageId/tokenCount
+//   + action/agentRole lưu bằng String để tránh migration conflict với Prisma enum
+// Thay đổi v3:
+//   + AgentInternalLog: Lưu log nội bộ Multi-Agent Workflow (Giai đoạn 1)
+//   + Thêm enum AgentRole, AgentAction
 // Thay đổi v2:
 //   + Account, Session, VerificationToken (NextAuth PrismaAdapter)
 //   + User: passwordHash → optional, thêm image + emailVerified
@@ -39,6 +46,11 @@ enum AgentStatus {
   HINT
   CHAT
 }
+
+/// Vai trò của từng agent trong AI Router / Multi-Agent Workflow (v4)
+/// Lưu bằng String trong DB — không dùng Prisma enum để tránh conflict migration.
+/// Hợp lệ: "ORCHESTRATOR" | "KNOWLEDGE_TRACING" | "MISCONCEPTION" |
+///           "SCAFFOLDING" | "SAFETY" | "REFLECTION" | "REVIEWER"
 
 // ─── Core Models ─────────────────────────────────────────────────────────────
 
@@ -120,14 +132,17 @@ model ChatSession {
   id             String          @id @default(cuid())
   userId         String
   contentId      String?
+  title          String?
+  isPinned       Boolean         @default(false)
   knowledgeLevel KnowledgeLevel? @default(BEGINNER)
   isCompleted    Boolean         @default(false)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  content  LearningContent? @relation(fields: [contentId], references: [id])
-  messages ChatMessage[]
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content       LearningContent?  @relation(fields: [contentId], references: [id])
+  messages      ChatMessage[]
+  internalLogs  AgentInternalLog[]
 }
 
 model ChatMessage {
@@ -170,6 +185,29 @@ model ConceptMastery {
 
   @@unique([userId, conceptKey])
   @@index([userId, subject])
+}
+
+// ─── Agent Internal Logging ───────────────────────────────────────────────────
+
+/// Lưu toàn bộ giao tiếp nội bộ giữa các Agent trong một lượt xử lý.
+/// agentRole được lưu dưới dạng String (không dùng Prisma enum) để linh hoạt mở rộng.
+/// Hợp lệ cho agentRole: "ORCHESTRATOR" | "KNOWLEDGE_TRACING" | "MISCONCEPTION" |
+///                           "SCAFFOLDING" | "SAFETY" | "REFLECTION" | "REVIEWER"
+/// Hợp lệ cho action: "ASSIGN" | "SUBMIT" | "PASS" | "REJECT"
+model AgentInternalLog {
+  id              String    @id @default(cuid())
+  sessionId       String                     // Phiên học nào phát sinh log
+  agentRole       String                     // Agent nào ghi log này (String, không dùng Enum)
+  action          String                     // Hành động cụ thể (String, không dùng Enum)
+  content         String    @db.Text         // Nội dung phân việc / bản nháp / lý do reject
+  confidenceScore Float?                     // Điểm đánh giá của Reviewer (0.0 – 1.0)
+  iteration       Int       @default(1)      // Vòng lặp thứ mấy (bắt đầu từ 1)
+  createdAt       DateTime  @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([sessionId, agentRole])
 }
 
 // ─── System ───────────────────────────────────────────────────────────────────

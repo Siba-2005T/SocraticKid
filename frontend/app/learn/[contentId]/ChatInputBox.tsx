@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface AttachmentPreview {
@@ -32,6 +32,26 @@ export function ChatInputBox({
 }: ChatInputBoxProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState("");
+
+  // ── Multi-agent loading states (cycle qua 3 bước mỗi 4s) ─────────────────
+  const LOADING_STEPS = [
+    { icon: "🎯", text: "Orchestrator đang phân tích câu hỏi..." },
+    { icon: "🤖", text: "Solver đang soạn gợi ý Socratic..." },
+    { icon: "🔍", text: "Reviewer đang kiểm duyệt phản hồi..." },
+  ];
+  const [loadingStep, setLoadingStep] = useState(0);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingStep(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setLoadingStep((prev) => (prev + 1) % LOADING_STEPS.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading]);
 
   // Màu sắc theo trạng thái
   const borderColor = isCompleted
@@ -214,8 +234,12 @@ export function ChatInputBox({
         </button>
       </div>
 
-      <p style={{ textAlign: "center", color: "#3d4f6a", fontSize: 11, marginTop: 8, marginBottom: 0 }}>
-        {isCompleted ? "✅ Bài đã hoàn thành — Vẫn có thể hỏi thêm" : isReflecting ? "🔒 Giải thích lỗi sai trước — thầy sẽ gợi ý sau" : "Đính kèm ảnh/PDF · Không cho đáp án · Phương pháp Socratic"}
+      <p style={{ textAlign: "center", color: "#3d4f6a", fontSize: 11, marginTop: 8, marginBottom: 0, minHeight: 16, transition: "all 0.3s" }}>
+        {isLoading
+          ? <span style={{ color: "#818cf8" }}>{LOADING_STEPS[loadingStep].icon} {LOADING_STEPS[loadingStep].text}</span>
+          : isCompleted ? "✅ Bài đã hoàn thành — Vẫn có thể hỏi thêm"
+          : isReflecting ? "🔒 Giải thích lỗi sai trước — thầy sẽ gợi ý sau"
+          : "Đính kèm ảnh/PDF · Không cho đáp án · Phương pháp Socratic"}
       </p>
     </div>
   );
