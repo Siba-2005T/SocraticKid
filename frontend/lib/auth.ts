@@ -16,8 +16,9 @@ import { prisma } from "@/lib/prisma";
 
 declare module "next-auth" {
   interface User {
-    role: "STUDENT" | "ADMIN";
-    gradeLevel: number;
+    role: "STUDENT" | "ADMIN" | "PARENT";
+    gradeLevel?: number | null;
+    isOnboarded: boolean;
   }
   interface Session {
     user: {
@@ -25,10 +26,10 @@ declare module "next-auth" {
       name?: string | null;
       email?: string | null;
       image?: string | null;
-      role: "STUDENT" | "ADMIN";
-      gradeLevel: number;
+      role: "STUDENT" | "ADMIN" | "PARENT";
+      gradeLevel?: number | null;
+      isOnboarded: boolean;
     };
-    // JWT token được expose để Frontend gửi sang Python Backend
     accessToken?: string;
   }
 }
@@ -36,8 +37,9 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id: string;
-    role: "STUDENT" | "ADMIN";
-    gradeLevel: number;
+    role: "STUDENT" | "ADMIN" | "PARENT";
+    gradeLevel?: number | null;
+    isOnboarded: boolean;
   }
 }
 
@@ -93,6 +95,10 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Mật khẩu không chính xác.");
         }
 
+        if (!user.emailVerified) {
+          throw new Error("Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực.");
+        }
+
         // Ghi log đăng nhập (fire-and-forget)
         prisma.systemLog
           .create({
@@ -111,6 +117,7 @@ export const authOptions: NextAuthOptions = {
           image: user.image,
           role: user.role,
           gradeLevel: user.gradeLevel,
+          isOnboarded: user.isOnboarded,
         };
       },
     }),
@@ -135,39 +142,39 @@ export const authOptions: NextAuthOptions = {
       return true;
     },
 
-    // ── JWT: Đưa role + gradeLevel vào token ──────────────────────────────────
-    async jwt({ token, user, account }) {
+    // ── JWT: Đưa role + gradeLevel + isOnboarded vào token ────────────────────
+    async jwt({ token, user, account, trigger }) {
       if (user) {
-        // Lần đăng nhập đầu tiên (user object có giá trị)
         token.id = user.id;
         token.role = user.role ?? "STUDENT";
-        token.gradeLevel = user.gradeLevel ?? 6;
+        token.gradeLevel = user.gradeLevel ?? null;
+        token.isOnboarded = user.isOnboarded ?? false;
       }
 
-      // Nếu là Google OAuth và chưa có role trong token, lấy từ DB
-      if (account?.provider === "google" && !token.role) {
+      // Nếu là Google OAuth hoặc update session (sau khi onboarding xong)
+      if (account?.provider === "google" || trigger === "update") {
         const dbUser = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: { role: true, gradeLevel: true },
+          where: { id: token.id ?? token.sub },
+          select: { role: true, gradeLevel: true, isOnboarded: true },
         });
         if (dbUser) {
           token.role = dbUser.role;
           token.gradeLevel = dbUser.gradeLevel;
+          token.isOnboarded = dbUser.isOnboarded;
         }
       }
 
       return token;
     },
 
-    // ── Session: Đưa role từ JWT vào Session object ───────────────────────────
+    // ── Session: Đưa role, isOnboarded từ JWT vào Session object ──────────────
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id ?? token.sub ?? "";
         session.user.role = token.role ?? "STUDENT";
-        session.user.gradeLevel = token.gradeLevel ?? 6;
+        session.user.gradeLevel = token.gradeLevel ?? null;
+        session.user.isOnboarded = token.isOnboarded ?? false;
       }
-      // Expose toàn bộ JWT token để Frontend lấy gửi sang Python Backend
-      // Python sẽ giải mã token này bằng NEXTAUTH_SECRET để xác thực user
       session.accessToken = token as unknown as string;
       return session;
     },

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Nunito, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import "./globals.css";
+import "katex/dist/katex.min.css";
 
 const nunito = Nunito({
   variable: "--font-nunito",

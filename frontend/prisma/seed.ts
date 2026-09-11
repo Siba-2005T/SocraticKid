@@ -24,13 +24,14 @@ async function main() {
   const adminPassword = await bcrypt.hash("admin123456", 12);
   const admin = await prisma.user.upsert({
     where: { email: "admin@socratickid.vn" },
-    update: {},
+    update: { isOnboarded: true },
     create: {
       email: "admin@socratickid.vn",
       name: "Quản trị viên",
       passwordHash: adminPassword,
       role: "ADMIN",
-      gradeLevel: 0,
+      gradeLevel: null,
+      isOnboarded: true,
     },
   });
   console.log(`✅ Admin: ${admin.email}`);
@@ -39,16 +40,33 @@ async function main() {
   const studentPassword = await bcrypt.hash("student123", 12);
   const student = await prisma.user.upsert({
     where: { email: "hocsinh@socratickid.vn" },
-    update: {},
+    update: { isOnboarded: true },
     create: {
       email: "hocsinh@socratickid.vn",
       name: "Học sinh mẫu",
       passwordHash: studentPassword,
       role: "STUDENT",
       gradeLevel: 6,
+      isOnboarded: true,
     },
   });
   console.log(`✅ Student: ${student.email}`);
+
+  // ─── Tạo tài khoản Phụ huynh mẫu ─────────────────────────────────────────
+  const parentPassword = await bcrypt.hash("parent123", 12);
+  const parent = await prisma.user.upsert({
+    where: { email: "phuhuynh@socratickid.vn" },
+    update: { isOnboarded: true },
+    create: {
+      email: "phuhuynh@socratickid.vn",
+      name: "Phụ huynh mẫu",
+      passwordHash: parentPassword,
+      role: "PARENT",
+      gradeLevel: null,
+      isOnboarded: true,
+    },
+  });
+  console.log(`✅ Parent: ${parent.email}`);
 
   // ─── Tạo bài học mẫu ─────────────────────────────────────────────────────
   const sampleContents = [

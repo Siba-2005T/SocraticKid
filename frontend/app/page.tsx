@@ -1,11 +1,22 @@
 "use client";
 
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import GuestHome from "./components/GuestHome";
 import UserDashboard from "./components/UserDashboard";
 
 export default function HomePage() {
   const { data: session, status } = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!session) return;
+    // Chưa hoàn thiện profile → bắt buộc onboarding
+    if (!session.user.isOnboarded) { router.push("/onboarding"); return; }
+    if (session.user.role === "ADMIN") router.push("/admin");
+    if (session.user.role === "PARENT") router.push("/parent");
+  }, [session, router]);
 
   // Loading skeleton
   if (status === "loading") {
@@ -19,7 +30,12 @@ export default function HomePage() {
     );
   }
 
-  // Guest vs User mode
+  // Guest mode
   if (!session) return <GuestHome />;
+
+  // Admin / Parent redirecting
+  if (session.user.role === "ADMIN" || session.user.role === "PARENT") return null;
+
+  // Student mode
   return <UserDashboard />;
 }

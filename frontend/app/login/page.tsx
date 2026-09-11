@@ -16,22 +16,45 @@ function GoogleIcon() {
   );
 }
 
-function LoginForm() {
+// ─── Input chung ─────────────────────────────────────────────────────────────
+function Field({ label, id, ...props }: { label: string; id: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div>
+      <label htmlFor={id} style={{ display: "block", color: "#94a3b8", fontSize: 12, fontWeight: 500, marginBottom: 6 }}>
+        {label}
+      </label>
+      <input
+        id={id}
+        {...props}
+        style={{
+          width: "100%", padding: "11px 14px", borderRadius: 12,
+          border: "1px solid rgba(255,255,255,0.1)",
+          background: "rgba(255,255,255,0.06)", color: "#f1f5f9",
+          fontSize: 14, outline: "none", transition: "border-color 0.2s",
+          boxSizing: "border-box",
+        }}
+      />
+    </div>
+  );
+}
+
+// ─── Trang Đăng nhập ─────────────────────────────────────────────────────────
+function LoginForm({ onSwitchTab, initialSuccess }: { onSwitchTab: () => void, initialSuccess?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // ① Fix: Không dùng callbackUrl trỏ về /login (tránh vòng lặp sau khi OAuth lỗi)
   const rawCallback = searchParams.get("callbackUrl") || "/";
   const callbackUrl = rawCallback.includes("/login") ? "/" : rawCallback;
 
-  // ② Hiển thị thông báo lỗi OAuth thân thiện
   const errorParam = searchParams.get("error");
-  const oauthErrorMsg =
-    errorParam === "OAuthCallback"
-      ? "Phần cookie bị mất khi chuyển trang. Ấn đăng nhập Google lại là được!"
-      : errorParam
-      ? "Lỗi xác thực. Vui lòng thử lại."
-      : "";
+  const verifiedParam = searchParams.get("verified");
+  
+  let oauthErrorMsg = "";
+  if (errorParam === "OAuthCallback") oauthErrorMsg = "Phần cookie bị mất khi chuyển trang. Ấn đăng nhập Google lại là được!";
+  else if (errorParam === "InvalidVerificationLink") oauthErrorMsg = "Link kích hoạt không hợp lệ.";
+  else if (errorParam === "ExpiredVerificationLink") oauthErrorMsg = "Link kích hoạt đã hết hạn.";
+  else if (errorParam === "VerificationFailed") oauthErrorMsg = "Xác thực email thất bại. Vui lòng thử lại.";
+  else if (errorParam) oauthErrorMsg = "Lỗi xác thực. Vui lòng thử lại.";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,20 +62,12 @@ function LoginForm() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState(oauthErrorMsg);
 
-  // ── Đăng nhập Email/Password ──────────────────────────────────────────────
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
     setIsLoading(true);
-
-    const result = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
-
+    const result = await signIn("credentials", { email, password, redirect: false });
     setIsLoading(false);
-
     if (result?.error) {
       setError(result.error);
     } else {
@@ -61,42 +76,15 @@ function LoginForm() {
     }
   };
 
-  // ── Đăng nhập Google ──────────────────────────────────────────────────────
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     setError("");
-    // signIn("google") luôn redirect trình duyệt sang Google, không cần try/catch
-    // callbackUrl đã được lọc để không trỏ về /login (tránh vòng lặp)
     await signIn("google", { callbackUrl });
-    // Nếu đến được đây (hiếm khi) → reset loading state
     setIsGoogleLoading(false);
   };
 
   return (
-    <div style={{
-      position: "relative", width: "100%", maxWidth: 420,
-      borderRadius: 24, border: "1px solid rgba(255,255,255,0.08)",
-      background: "rgba(255,255,255,0.04)", backdropFilter: "blur(20px)",
-      boxShadow: "0 32px 80px rgba(0,0,0,0.6)", padding: "36px 32px",
-    }}>
-      {/* Logo */}
-      <div style={{ textAlign: "center", marginBottom: 28 }}>
-        <div style={{
-          width: 60, height: 60, borderRadius: 18,
-          background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: 28, margin: "0 auto 12px",
-          boxShadow: "0 8px 24px rgba(99,102,241,0.4)",
-        }}>🦉</div>
-        <h1 style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 22, letterSpacing: "-0.5px" }}>
-          SocraticKid
-        </h1>
-        <p style={{ margin: "6px 0 0", color: "#818cf8", fontSize: 13 }}>
-          Gia sư AI · Đăng nhập để bắt đầu học
-        </p>
-      </div>
-
-      {/* Error Banner */}
+    <>
       {error && (
         <div style={{
           marginBottom: 20, padding: "12px 16px", borderRadius: 10,
@@ -106,8 +94,18 @@ function LoginForm() {
           ⚠️ {error}
         </div>
       )}
+      
+      {(initialSuccess || verifiedParam === "true") && !error && (
+        <div style={{
+          marginBottom: 20, padding: "12px 16px", borderRadius: 10,
+          background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)",
+          color: "#86efac", fontSize: 13, lineHeight: 1.5,
+        }}>
+          ✅ {initialSuccess || "Xác thực email thành công! Bạn có thể đăng nhập ngay."}
+        </div>
+      )}
 
-      {/* Google OAuth Button */}
+      {/* Google OAuth */}
       <button
         id="login-google"
         type="button"
@@ -126,10 +124,7 @@ function LoginForm() {
         {isGoogleLoading ? (
           <span style={{ color: "#64748b" }}>Đang chuyển hướng...</span>
         ) : (
-          <>
-            <GoogleIcon />
-            <span>Đăng nhập với Google</span>
-          </>
+          <><GoogleIcon /><span>Đăng nhập với Google</span></>
         )}
       </button>
 
@@ -140,72 +135,266 @@ function LoginForm() {
         <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
       </div>
 
-      {/* Email/Password Form */}
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div>
-          <label style={{ display: "block", color: "#94a3b8", fontSize: 12, fontWeight: 500, marginBottom: 6 }}>
-            Email
-          </label>
-          <input
-            id="login-email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="email@example.com"
-            style={{
-              width: "100%", padding: "11px 14px", borderRadius: 12,
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.06)", color: "#f1f5f9",
-              fontSize: 14, outline: "none", transition: "border-color 0.2s",
-              boxSizing: "border-box",
-            }}
-          />
-        </div>
+        <Field label="Email" id="login-email" type="email" required autoComplete="email"
+          value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" />
+        <Field label="Mật khẩu" id="login-password" type="password" required autoComplete="current-password"
+          value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
 
-        <div>
-          <label style={{ display: "block", color: "#94a3b8", fontSize: 12, fontWeight: 500, marginBottom: 6 }}>
-            Mật khẩu
-          </label>
-          <input
-            id="login-password"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            style={{
-              width: "100%", padding: "11px 14px", borderRadius: 12,
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.06)", color: "#f1f5f9",
-              fontSize: 14, outline: "none", transition: "border-color 0.2s",
-              boxSizing: "border-box",
-            }}
-          />
-        </div>
-
-        <button
-          id="login-submit"
-          type="submit"
-          disabled={isLoading}
-          style={{
-            marginTop: 4, padding: "13px", borderRadius: 12, border: "none",
-            background: isLoading ? "rgba(100,116,139,0.35)" : "linear-gradient(135deg,#6366f1,#8b5cf6)",
-            color: isLoading ? "#64748b" : "#fff", fontWeight: 600, fontSize: 15,
-            cursor: isLoading ? "not-allowed" : "pointer",
-            boxShadow: isLoading ? "none" : "0 4px 18px rgba(99,102,241,0.4)",
-            transition: "all 0.2s",
-          }}
-        >
+        <button id="login-submit" type="submit" disabled={isLoading} style={{
+          marginTop: 4, padding: "13px", borderRadius: 12, border: "none",
+          background: isLoading ? "rgba(100,116,139,0.35)" : "linear-gradient(135deg,#6366f1,#8b5cf6)",
+          color: isLoading ? "#64748b" : "#fff", fontWeight: 600, fontSize: 15,
+          cursor: isLoading ? "not-allowed" : "pointer",
+          boxShadow: isLoading ? "none" : "0 4px 18px rgba(99,102,241,0.4)",
+          transition: "all 0.2s",
+        }}>
           {isLoading ? "Đang đăng nhập..." : "Đăng nhập →"}
         </button>
       </form>
 
-      <p style={{ textAlign: "center", color: "#334155", fontSize: 12, marginTop: 20, marginBottom: 0 }}>
-        Không cho đáp án trực tiếp · Phương pháp Socratic · Lớp 4–9
+      <p style={{ textAlign: "center", color: "#475569", fontSize: 13, marginTop: 20, marginBottom: 0 }}>
+        Chưa có tài khoản?{" "}
+        <button onClick={() => onSwitchTab()} style={{ background: "none", border: "none", color: "#818cf8", fontWeight: 600, fontSize: 13, cursor: "pointer", padding: 0 }}>
+          Đăng ký ngay
+        </button>
       </p>
+    </>
+  );
+}
+
+// ─── Trang Đăng ký ───────────────────────────────────────────────────────────
+const GRADES = [4, 5, 6, 7, 8, 9];
+
+function RegisterForm({ onSwitchTab }: { onSwitchTab: (msg?: string) => void }) {
+  const router = useRouter();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [role, setRole] = useState<"STUDENT" | "PARENT" | null>(null);
+  const [gradeLevel, setGradeLevel] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    // Client-side validate
+    if (!role) { setError("Vui lòng chọn vai trò của bạn."); return; }
+    if (password !== confirmPassword) { setError("Mật khẩu xác nhận không khớp."); return; }
+    if (password.length < 8) { setError("Mật khẩu phải có ít nhất 8 ký tự."); return; }
+    if (password.length > 72) { setError("Mật khẩu không được vượt quá 72 ký tự."); return; }
+    if (role === "STUDENT" && !gradeLevel) { setError("Vui lòng chọn khối lớp."); return; }
+
+    setIsLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), password, role, gradeLevel }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Đăng ký thất bại. Vui lòng thử lại.");
+        setIsLoading(false);
+        return;
+      }
+
+      // Đẩy về tab Login với thông báo thành công
+      onSwitchTab("Đăng ký thành công! Chúng tôi đã gửi link kích hoạt đến email của bạn. Vui lòng kiểm tra hộp thư (và mục Spam) để kích hoạt tài khoản.");
+      
+    } catch {
+      setError("Lỗi kết nối. Vui lòng thử lại.");
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {error && (
+        <div style={{
+          padding: "12px 16px", borderRadius: 10,
+          background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)",
+          color: "#fca5a5", fontSize: 13, lineHeight: 1.5,
+        }}>⚠️ {error}</div>
+      )}
+
+      <Field label="Họ và tên" id="reg-name" type="text" required
+        value={name} onChange={(e) => setName(e.target.value)} placeholder="Nguyễn Văn A" />
+      <Field label="Email" id="reg-email" type="email" required
+        value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" />
+      <Field label="Mật khẩu (tối thiểu 8 ký tự)" id="reg-password" type="password" required
+        value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+      <Field label="Xác nhận mật khẩu" id="reg-confirm" type="password" required
+        value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" />
+
+      {/* Chọn vai trò */}
+      <div>
+        <label style={{ display: "block", color: "#94a3b8", fontSize: 12, fontWeight: 500, marginBottom: 10 }}>
+          Bạn là...
+        </label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {([
+            { value: "STUDENT", icon: "🎒", label: "Học sinh", desc: "Lớp 4 – 9" },
+            { value: "PARENT", icon: "👪", label: "Phụ huynh", desc: "Giám sát con" },
+          ] as const).map((r) => (
+            <button
+              key={r.value}
+              type="button"
+              onClick={() => { setRole(r.value); setGradeLevel(null); }}
+              style={{
+                padding: "14px 10px",
+                borderRadius: 14,
+                border: `2px solid ${role === r.value ? "#818cf8" : "rgba(255,255,255,0.1)"}`,
+                background: role === r.value ? "rgba(99,102,241,0.15)" : "rgba(255,255,255,0.04)",
+                color: role === r.value ? "#e0e7ff" : "#94a3b8",
+                cursor: "pointer",
+                transition: "all 0.2s",
+                textAlign: "center",
+              }}
+            >
+              <div style={{ fontSize: 26, marginBottom: 4 }}>{r.icon}</div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{r.label}</div>
+              <div style={{ fontSize: 11, opacity: 0.7, marginTop: 2 }}>{r.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Chọn khối lớp (chỉ hiện khi chọn Student) */}
+      {role === "STUDENT" && (
+        <div>
+          <label style={{ display: "block", color: "#94a3b8", fontSize: 12, fontWeight: 500, marginBottom: 10 }}>
+            Khối lớp
+          </label>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {GRADES.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGradeLevel(g)}
+                style={{
+                  padding: "8px 16px",
+                  borderRadius: 10,
+                  border: `2px solid ${gradeLevel === g ? "#818cf8" : "rgba(255,255,255,0.1)"}`,
+                  background: gradeLevel === g ? "rgba(99,102,241,0.18)" : "rgba(255,255,255,0.04)",
+                  color: gradeLevel === g ? "#e0e7ff" : "#94a3b8",
+                  fontWeight: 700, fontSize: 14,
+                  cursor: "pointer", transition: "all 0.2s",
+                }}
+              >
+                Lớp {g}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={isLoading}
+        style={{
+          marginTop: 4, padding: "13px", borderRadius: 12, border: "none",
+          background: isLoading ? "rgba(100,116,139,0.35)" : "linear-gradient(135deg,#6366f1,#8b5cf6)",
+          color: isLoading ? "#64748b" : "#fff",
+          fontWeight: 600, fontSize: 15,
+          cursor: isLoading ? "not-allowed" : "pointer",
+          boxShadow: isLoading ? "none" : "0 4px 18px rgba(99,102,241,0.4)",
+          transition: "all 0.2s",
+        }}
+      >
+        {isLoading ? "Đang tạo tài khoản..." : "Tạo tài khoản →"}
+      </button>
+
+      <p style={{ textAlign: "center", color: "#475569", fontSize: 13, marginTop: 4, marginBottom: 0 }}>
+        Đã có tài khoản?{" "}
+        <button onClick={() => onSwitchTab()} type="button" style={{ background: "none", border: "none", color: "#818cf8", fontWeight: 600, fontSize: 13, cursor: "pointer", padding: 0 }}>
+          Đăng nhập
+        </button>
+      </p>
+    </form>
+  );
+}
+
+// ─── Container chính ──────────────────────────────────────────────────────────
+function AuthCard() {
+  const [activeTab, setActiveTab] = useState<"login" | "register">("login");
+  const [successMsg, setSuccessMsg] = useState("");
+  const searchParams = useSearchParams();
+
+  // Nếu URL có ?tab=register thì mở tab đăng ký luôn
+  useState(() => {
+    if (searchParams.get("tab") === "register") setActiveTab("register");
+  });
+
+  return (
+    <div style={{
+      position: "relative", width: "100%", maxWidth: 440,
+      borderRadius: 24, border: "1px solid rgba(255,255,255,0.08)",
+      background: "rgba(255,255,255,0.04)", backdropFilter: "blur(20px)",
+      boxShadow: "0 32px 80px rgba(0,0,0,0.6)", padding: "32px 32px 28px",
+    }}>
+      {/* Logo */}
+      <div style={{ textAlign: "center", marginBottom: 24 }}>
+        <div style={{
+          width: 56, height: 56, borderRadius: 16,
+          background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 26, margin: "0 auto 10px",
+          boxShadow: "0 8px 24px rgba(99,102,241,0.4)",
+        }}>🦉</div>
+        <h1 style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 20, letterSpacing: "-0.5px" }}>
+          SocraticKid
+        </h1>
+        <p style={{ margin: "5px 0 0", color: "#818cf8", fontSize: 12 }}>
+          Gia sư AI · Phương pháp Socratic
+        </p>
+      </div>
+
+      {/* Tab switcher */}
+      <div style={{
+        display: "flex", gap: 0, marginBottom: 24,
+        background: "rgba(255,255,255,0.05)",
+        borderRadius: 12, padding: 4,
+      }}>
+        {(["login", "register"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            style={{
+              flex: 1, padding: "9px", borderRadius: 9, border: "none",
+              background: activeTab === tab ? "rgba(99,102,241,0.4)" : "transparent",
+              color: activeTab === tab ? "#e0e7ff" : "#64748b",
+              fontWeight: 600, fontSize: 14, cursor: "pointer",
+              transition: "all 0.2s",
+            }}
+          >
+            {tab === "login" ? "Đăng nhập" : "Đăng ký"}
+          </button>
+        ))}
+      </div>
+
+      {/* Nội dung theo tab */}
+      {activeTab === "login" ? (
+        <LoginForm 
+          onSwitchTab={() => { setActiveTab("register"); setSuccessMsg(""); }} 
+          initialSuccess={successMsg} 
+        />
+      ) : (
+        <RegisterForm 
+          onSwitchTab={(msg) => { 
+            setActiveTab("login"); 
+            if (msg) setSuccessMsg(msg); 
+          }} 
+        />
+      )}
     </div>
   );
 }
@@ -225,6 +414,7 @@ export default function LoginPage() {
           transform: translateY(-1px);
           box-shadow: 0 6px 24px rgba(99,102,241,0.5) !important;
         }
+        input:-webkit-autofill { -webkit-box-shadow: 0 0 0px 1000px rgba(30,41,59,0.9) inset !important; -webkit-text-fill-color: #f1f5f9 !important; }
       `}</style>
 
       <div style={{
@@ -232,6 +422,7 @@ export default function LoginPage() {
         background: "linear-gradient(135deg,#0a0f1e 0%,#0d1333 50%,#0a0f1e 100%)",
         display: "flex", alignItems: "center", justifyContent: "center",
         padding: "16px", position: "relative",
+        overflowY: "auto",
       }}>
         <div style={{ position: "fixed", inset: 0, pointerEvents: "none" }}>
           <div style={{ position: "absolute", top: -160, left: -160, width: 400, height: 400, borderRadius: "50%", background: "radial-gradient(circle,rgba(99,102,241,0.15) 0%,transparent 70%)" }} />
@@ -239,9 +430,10 @@ export default function LoginPage() {
         </div>
 
         <Suspense fallback={<div style={{ color: "#818cf8" }}>Đang tải...</div>}>
-          <LoginForm />
+          <AuthCard />
         </Suspense>
       </div>
     </>
   );
 }
+

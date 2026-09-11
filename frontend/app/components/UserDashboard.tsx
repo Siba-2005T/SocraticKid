@@ -10,6 +10,26 @@ import {
 import { useSession, signOut } from "next-auth/react";
 import SocraticOwl, { type OwlStatus } from "./SocraticOwl";
 import ChatBubble, { type ChatMessage } from "./ChatBubble";
+import canvasConfetti from "canvas-confetti";
+
+// ── Confetti trigger bằng canvas-confetti (nhẹ + đẹp hơn) ──────────────────────
+function fireConfetti() {
+  const defaults = { startVelocity: 30, spread: 360, ticks: 80, zIndex: 9999 };
+  const colors = ["#8B5CF6", "#22D3EE", "#F59E0B", "#34D399", "#F87171", "#FCD34D"];
+  // Bắn từ hai góc của màn hình
+  canvasConfetti({
+    ...defaults,
+    particleCount: 70,
+    origin: { x: 0.3, y: 0.55 },
+    colors,
+  });
+  canvasConfetti({
+    ...defaults,
+    particleCount: 70,
+    origin: { x: 0.7, y: 0.55 },
+    colors,
+  });
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface ChatSession {
@@ -32,7 +52,7 @@ const STARTERS = [
   { icon: "🧮", text: "Giải bài: 2x + 3 = 7" },
   { icon: "🔬", text: "Tại sao trời lại xanh?" },
   { icon: "🇬🇧", text: "Dịch câu: I love studying" },
-  { icon: "📸", text: "Chụp ảnh bài tập" },
+  { icon: "📝", text: "Lên dàn ý bài văn" },
 ];
 
 // ── Helper: File → base64 data URI ────────────────────────────────────────
@@ -71,6 +91,12 @@ export default function UserDashboard() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
 
+  // ── Sidebar menu state ─────────────────────────────────────────────────
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState("");
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+
   // ── Chat state ─────────────────────────────────────────────────────────
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -83,16 +109,21 @@ export default function UserDashboard() {
   // Lưu ảnh đã gửi trong session hiện tại để gửi kèm các request sau (do backend/AI là stateless)
   const [sessionAttachment, setSessionAttachment] = useState<AttachedFile | null>(null);
 
-  // ── Sidebar menu state ─────────────────────────────────────────────────
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameInput, setRenameInput] = useState("");
-  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+  const attachmentRef = useRef<AttachedFile | null>(null);
+  attachmentRef.current = attachment;
+  const sessionAttachmentRef = useRef<AttachedFile | null>(null);
+  sessionAttachmentRef.current = sessionAttachment;
 
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // ── Screen Time state ──────────────────────────────────────────────────
+  const [showScreenTimeWarning, setShowScreenTimeWarning] = useState(false);
+  const screenTimeStart = useRef<number>(Date.now());
+  const screenTimeCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Khoảng thời gian cảnh báo: 60 phút (3600000ms). Dev có thể đặt thấp hơn để test.
+  const SCREEN_TIME_LIMIT_MS = 60 * 60 * 1000;
 
   // ── Fetch sessions list ────────────────────────────────────────────────
   useEffect(() => {
@@ -105,10 +136,28 @@ export default function UserDashboard() {
       .finally(() => setSessionsLoading(false));
   }, []);
 
+  // ── Screen Time Timer ──────────────────────────────────────────────────
+  useEffect(() => {
+    screenTimeStart.current = Date.now();
+    screenTimeCheckRef.current = setInterval(() => {
+      const elapsed = Date.now() - screenTimeStart.current;
+      if (elapsed >= SCREEN_TIME_LIMIT_MS) {
+        setShowScreenTimeWarning(true);
+        // Dừng interval sau khi đã hiện
+        if (screenTimeCheckRef.current) clearInterval(screenTimeCheckRef.current);
+      }
+    }, 60 * 1000); // check mỗi phút
+
+    return () => {
+      if (screenTimeCheckRef.current) clearInterval(screenTimeCheckRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Auto scroll ────────────────────────────────────────────────────────
   useEffect(() => {
     setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
-  }, [messages]);
+  }, [messages, isLoading]);
 
   // ── Auto resize textarea ────────────────────────────────────────────────
   useEffect(() => {
@@ -241,12 +290,14 @@ export default function UserDashboard() {
       const dataUri = await fileToBase64(file);
       // Tách phần base64 thuần (bỏ "data:image/png;base64,")
       const base64Pure = dataUri.split(",")[1];
-      setAttachment({
+      const newAtt: AttachedFile = {
         base64: base64Pure,
         mimeType: file.type,
         previewUrl: URL.createObjectURL(file),
         name: file.name,
-      });
+      };
+      attachmentRef.current = newAtt;
+      setAttachment(newAtt);
     } catch {
       alert("Không thể đọc file. Em thử lại nhé!");
     }
@@ -266,12 +317,13 @@ export default function UserDashboard() {
   // ── Gửi tin nhắn ──────────────────────────────────────────────────────
   const send = useCallback(
     async (text: string, attachOverride?: AttachedFile | null) => {
-      const att = attachOverride !== undefined ? attachOverride : attachment;
+      const att = attachOverride !== undefined ? attachOverride : (attachment || attachmentRef.current);
       if (!text.trim() && !att) return;
       if (isLoading) return;
 
       setInput("");
       setAttachment(null); // Clear preview ngay khi gửi
+      attachmentRef.current = null;
       if (fileInputRef.current) fileInputRef.current.value = "";
       setIsLoading(true);
       setOwlStatus("processing");
@@ -311,10 +363,11 @@ export default function UserDashboard() {
           conversation_history: historySnapshot,
           latest_message: text.trim() || "Em gửi ảnh này để hỏi Soc nhé!",
         };
-        const activeImage = att || sessionAttachment;
+        const activeImage = att || sessionAttachment || sessionAttachmentRef.current;
         if (activeImage) {
           reqBody.attachment = { base64: activeImage.base64, mimeType: activeImage.mimeType };
           setSessionAttachment(activeImage);
+          sessionAttachmentRef.current = activeImage;
         }
 
         const tutorRes = await fetch("/api/proxy/tutor", {
@@ -333,6 +386,12 @@ export default function UserDashboard() {
           { role: "tutor", text: aiText },
         ]);
         setOwlStatus(newStatus);
+
+        // 🎉 Trigger Confetti khi học sinh giải đúng
+        if (newStatus === "correct" || (newStatus as string) === "CORRECT") {
+          fireConfetti();
+        }
+
 
         // -- LƯU TIN NHẮN VÀO DB --
         try {
@@ -1157,7 +1216,7 @@ export default function UserDashboard() {
 
             {/* Nút đính kèm file */}
             <button
-              title="Đính kèm ảnh hoặc PDF"
+              title="Đính kèm ảnh hoặc PDF từ máy"
               onClick={() => fileInputRef.current?.click()}
               style={{
                 fontSize: 20,
@@ -1175,6 +1234,7 @@ export default function UserDashboard() {
             >
               📎
             </button>
+
 
             <button
               onClick={() => send(input)}
@@ -1296,10 +1356,110 @@ export default function UserDashboard() {
         </div>
       )}
 
-      {/* Basic animations for modal */}
+      {/* ── SCREEN TIME WARNING POPUP ──────────────────────────────────── */}
+      {showScreenTimeWarning && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: "rgba(15,23,42,0.75)",
+            backdropFilter: "blur(6px)",
+            zIndex: 99998,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            animation: "fadeIn 0.3s ease",
+          }}
+        >
+          <div
+            style={{
+              background: "linear-gradient(135deg, #1E293B, #0F172A)",
+              border: "1px solid rgba(245,158,11,0.3)",
+              borderRadius: 20,
+              padding: "32px 36px",
+              width: "90%",
+              maxWidth: 420,
+              textAlign: "center",
+              boxShadow: "0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(245,158,11,0.1)",
+              animation: "slideUp 0.35s cubic-bezier(0.34,1.56,0.64,1)",
+            }}
+          >
+            <div style={{ fontSize: 52, marginBottom: 12 }}>🦉</div>
+            <h3 style={{ margin: "0 0 10px", color: "#FCD34D", fontSize: 20, fontWeight: 800 }}>
+              Em đã học được 1 tiếng rồi!
+            </h3>
+            <p style={{ margin: "0 0 8px", color: "#94A3B8", fontSize: 14, lineHeight: 1.6 }}>
+              Sọc đánh giá em đã rất chăm chỉ hôm nay! ✨
+            </p>
+            <p style={{ margin: "0 0 24px", color: "#64748B", fontSize: 13, lineHeight: 1.6 }}>
+              Hãy nghỉ giải lao 10–15 phút, uống nước, giãn cơ mắt<br/>
+              rồi quay lại tiếp tục nhé. Não em sẽ hoạt động tốt hơn! 🧠
+            </p>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+              <button
+                onClick={() => {
+                  setShowScreenTimeWarning(false);
+                  // Reset timer — sẽ cảnh báo lại sau thêm 1 tiếng nếu tiếp tục dùng
+                  screenTimeStart.current = Date.now();
+                  screenTimeCheckRef.current = setInterval(() => {
+                    const elapsed = Date.now() - screenTimeStart.current;
+                    if (elapsed >= SCREEN_TIME_LIMIT_MS) {
+                      setShowScreenTimeWarning(true);
+                      if (screenTimeCheckRef.current) clearInterval(screenTimeCheckRef.current);
+                    }
+                  }, 60 * 1000);
+                }}
+                style={{
+                  padding: "10px 22px",
+                  borderRadius: 10,
+                  border: "1px solid rgba(100,116,139,0.3)",
+                  background: "transparent",
+                  color: "#94A3B8",
+                  fontSize: 14, fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                }}
+              >
+                Tiếp tục học
+              </button>
+              <button
+                onClick={() => {
+                  setShowScreenTimeWarning(false);
+                  // Dừng hẳn timer — không cảnh báo nữa trong phiên này
+                  if (screenTimeCheckRef.current) clearInterval(screenTimeCheckRef.current);
+                }}
+                style={{
+                  padding: "10px 22px",
+                  borderRadius: 10,
+                  border: "none",
+                  background: "linear-gradient(135deg,#D97706,#F59E0B)",
+                  color: "#fff",
+                  fontSize: 14, fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  boxShadow: "0 4px 14px rgba(245,158,11,0.35)",
+                }}
+              >
+                😴 Nghỉ ngơi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+
+      {/* Basic animations */}
       <style>{`
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes confettiFall {
+          0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        @keyframes celebrationPop {
+          0%   { opacity: 0; transform: translateX(-50%) scale(0.5); }
+          100% { opacity: 1; transform: translateX(-50%) scale(1); }
+        }
       `}</style>
     </div>
   );

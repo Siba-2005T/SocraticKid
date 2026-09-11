@@ -26,19 +26,29 @@ interface ChatBubbleProps {
   userName?: string | null;
 }
 
-// Hàm renderMarkdown cũ đã bị xóa, ta dùng MarkdownContent component
-const MarkdownContent = ({ text }: { text: string }) => {
+// Tiền xử lý chuẩn hóa ký hiệu toán học trước khi render Markdown & KaTeX
+// Chuyển \( ... \) -> $...$ và \[ ... \] -> $$...$$ để remarkMath nhận diện đầy đủ
+function preprocessLaTeX(content: string): string {
+  if (!content) return "";
+  return content
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `$$${math}$$`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => `$${math}$`);
+}
+
+export const MarkdownContent = ({ text }: { text: string }) => {
+  const processed = preprocessLaTeX(text);
   return (
     <div className="prose prose-invert max-w-none prose-p:my-1 prose-pre:my-2 prose-math:text-indigo-200">
       <ReactMarkdown
         remarkPlugins={[remarkMath]}
         rehypePlugins={[rehypeKatex]}
       >
-        {text}
+        {processed}
       </ReactMarkdown>
     </div>
   );
 };
+
 
 function fireConfetti() {
   const canvas = document.createElement("canvas");
@@ -115,6 +125,7 @@ function UserBubble({
   userImageUrl,
   userName,
 }: Omit<ChatBubbleProps, "onReflectionSubmit">) {
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const initial = userName?.[0]?.toUpperCase() ?? "S";
   return (
     <div
@@ -131,18 +142,54 @@ function UserBubble({
         }}
       >
         {message.attachmentUrl && message.attachmentType?.startsWith("image/") && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={message.attachmentUrl}
-            alt="attachment"
-            style={{
-              maxWidth: 200,
-              maxHeight: 160,
-              borderRadius: 14,
-              objectFit: "cover",
-              border: "1px solid rgba(139,92,246,0.3)",
-            }}
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={message.attachmentUrl}
+              alt="attachment"
+              onClick={() => setIsPreviewOpen(true)}
+              style={{
+                maxWidth: 200,
+                maxHeight: 160,
+                borderRadius: 14,
+                objectFit: "cover",
+                border: "1px solid rgba(139,92,246,0.3)",
+                cursor: "zoom-in",
+              }}
+            />
+            {isPreviewOpen && (
+              <div
+                onClick={() => setIsPreviewOpen(false)}
+                style={{
+                  position: "fixed",
+                  top: 0,
+                  left: 0,
+                  width: "100vw",
+                  height: "100vh",
+                  backgroundColor: "rgba(0,0,0,0.85)",
+                  zIndex: 99999,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "zoom-out",
+                  backdropFilter: "blur(4px)",
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={message.attachmentUrl}
+                  alt="attachment preview"
+                  style={{
+                    maxWidth: "90%",
+                    maxHeight: "90%",
+                    objectFit: "contain",
+                    borderRadius: 8,
+                    boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+                  }}
+                />
+              </div>
+            )}
+          </>
         )}
         <div
           style={{

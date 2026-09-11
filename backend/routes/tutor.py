@@ -25,18 +25,18 @@ import google.generativeai as genai
 from config import settings
 from database import get_db, ConceptMastery, AgentInternalLog, AgentRoleEnum, AgentActionEnum
 from auth import get_optional_user
-from agent_prompts import (
-    build_orchestrator_prompt,
+from agents import (
     build_specialized_agent_prompt,
-    build_reviewer_prompt,
     _format_history,
+    OrchestratorAgent,
+    LocalReviewerAgent,
 )
 
 router = APIRouter(prefix="/api/tutor", tags=["Tutor AI"])
 
 # ─── Hằng số ──────────────────────────────────────────────────────────────────
-MAX_RETRIES = 3          # Số vòng lặp tối đa Specialized Agent ↔ Reviewer
-PASS_THRESHOLD = 0.8     # Ngưỡng confidence_score để Reviewer PASS
+MAX_RETRIES = 2          # Số vòng lặp tối đa Specialized Agent ↔ Reviewer (giảm từ 3→2 vì Reviewer dùng Python thuần)
+PASS_THRESHOLD = 0.8     # Ngưỡng confidence_score để Reviewer PASS (chỉ dùng cho log tương thích)
 
 # ─── Cấu hình Gemini ──────────────────────────────────────────────────────────
 genai.configure(api_key=settings.GEMINI_API_KEY)
@@ -50,6 +50,10 @@ _model = genai.GenerativeModel(
         response_mime_type="application/json",
     ),
 )
+
+# ─── Singleton Agents (Python-native, không tốn API call) ─────────────────────
+_orchestrator   = OrchestratorAgent(model_name="gemini-flash-lite-latest")
+_local_reviewer = LocalReviewerAgent()
 
 # ─── Pydantic Schemas ─────────────────────────────────────────────────────────
 
@@ -82,13 +86,57 @@ def _safe_parse_json(text: str) -> dict:
     """
     Parse JSON an toàn từ LLM response.
     Loại bỏ markdown code block nếu LLM vẫn bọc vào.
+    Xử lý invalid LaTeX escape sequences (\\frac, \\sqrt, \\geq...) trước khi parse.
     Raise ValueError nếu hoàn toàn không parse được.
     """
     if not text:
         raise ValueError("LLM trả về chuỗi rỗng")
     cleaned = re.sub(r"^```(?:json)?\s*", "", text.strip(), flags=re.IGNORECASE)
     cleaned = re.sub(r"```\s*$", "", cleaned.strip())
-    return json.loads(cleaned.strip())
+    cleaned = cleaned.strip()
+
+    # Thử parse trực tiếp trước
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        pass
+
+    # Nếu thất bại, thử escape các backslash đơn lẻ không hợp lệ trong JSON.
+    # LLM viết LaTeX (\frac, \sqrt, \geq) trong JSON mà không double-escape.
+    # Chỉ fix các escape không hợp lệ: thay \ đơn bằng \\\\
+    # nhưng giữ nguyên các escape hợp lệ: \n, \t, \r, \\\\, \", \/, \b, \f, \u
+    VALID_NEXT = set('ntrfb"\\/uU01234567')
+    chars = list(cleaned)
+    fixed = []
+    i = 0
+    while i < len(chars):
+        c = chars[i]
+        if c == "\\" and i + 1 < len(chars):
+            next_c = chars[i + 1]
+            if next_c in VALID_NEXT:
+                fixed.append(c)
+            else:
+                # Escape không hợp lệ (LaTeX) → double escape
+                fixed.append("\\\\")
+        else:
+            fixed.append(c)
+        i += 1
+
+    try:
+        return json.loads("".join(fixed))
+    except json.JSONDecodeError:
+        pass
+
+    # Fallback: extract JSON object từ chuỗi
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        try:
+            return json.loads(cleaned[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+
+    raise ValueError(f"Không thể parse JSON từ LLM response (length={len(text)})")
 
 
 def _call_llm(prompt: str, attachment: Optional[AttachmentInput] = None) -> dict:
@@ -261,21 +309,18 @@ def _run_ai_router_workflow(
     history_text = _format_history(history)
 
     # ════════════════════════════════════════════════════════════════════════════
-    # BƯỚC 1: ORCHESTRATOR — phân loại và giao task
+    # BƯỚC 1: ORCHESTRATOR — phân loại và giao task (Fast-Path Python ~2ms, Slow-Path LLM nếu cần)
     # ════════════════════════════════════════════════════════════════════════════
-    orchestrator_prompt = build_orchestrator_prompt(history_text, user_message, problem_context=problem_context)
-    try:
-        orch_result = _call_llm(orchestrator_prompt)
-    except Exception as e:
-        print(f"[Orchestrator] LLM call failed, using fallback: {e}")
-        # Fallback mặc định khi Orchestrator LLM lỗi
-        orch_result = {
-            "selected_agent": "SCAFFOLDING",
-            "task_description": f"Học sinh vừa nhắn: '{user_message}'. Hãy hỗ trợ theo phương pháp Socratic.",
-        }
+    orch_result = _orchestrator.route_sync(
+        latest_message=user_message,
+        history_text=history_text,
+        problem_context=problem_context,
+        llm_caller=_call_llm,   # Truyền vào để Slow-Path dùng lại _model đã cấu hình
+    )
 
     selected_agent   = orch_result.get("selected_agent", "SCAFFOLDING")
     task_description = orch_result.get("task_description", f"Hỗ trợ học sinh: {user_message}")
+    is_fallback      = orch_result.get("is_fallback", False)
 
     # Validate selected_agent — fallback về SCAFFOLDING nếu giá trị không hợp lệ
     valid_agents = {"KNOWLEDGE_TRACING", "MISCONCEPTION", "SCAFFOLDING", "SAFETY", "REFLECTION"}
@@ -292,11 +337,14 @@ def _run_ai_router_workflow(
         content=json.dumps({
             "selected_agent": selected_agent,
             "task_description": task_description,
+            "routing_mode": "slow-path" if is_fallback else "fast-path",
+            "scratchpad": orch_result.get("routing_scratchpad", ""),
         }, ensure_ascii=False),
         iteration=0,
     )
 
-    print(f"[Orchestrator] → {selected_agent}: {task_description[:80]}...")
+    print(f"[Orchestrator] {'🔄 Slow-Path' if is_fallback else '⚡ Fast-Path'} → {selected_agent}: {task_description[:80]}...")
+
 
     # ════════════════════════════════════════════════════════════════════════════
     # BƯỚC 2: VÒNG LẶP Specialized Agent ↔ Reviewer (Throttling MAX_RETRIES)
@@ -347,32 +395,27 @@ def _run_ai_router_workflow(
 
         print(f"[{selected_agent}] iter={iteration} SUBMIT: {draft_response[:60]}...")
 
-        # ── BƯỚC 2b: Reviewer chấm điểm bản nháp ───────────────────────────
-        reviewer_prompt = build_reviewer_prompt(
-            latest_message=user_message,
-            draft_response=draft_response,
-            problem_context=problem_context,
+        # ── BƯỚC 2b: Reviewer kiểm duyệt bản nháp (LocalReviewerAgent — Python thuần, ~1ms) ──
+        expected_answer = ""
+        if problem_context:
+            expected_answer = str(
+                problem_context.get("correctSolution")
+                or problem_context.get("correct_solution")
+                or ""
+            )
+
+        review_result    = _local_reviewer.review(
+            student_question=user_message,
+            expected_answer=expected_answer,
+            scaffolding_response=draft_response,
         )
-        try:
-            reviewer_result = _call_llm(reviewer_prompt)
-        except Exception as e:
-            # Nếu Reviewer LLM lỗi → mặc định PASS để không block học sinh
-            print(f"[Reviewer] iter={iteration} LLM error, defaulting to PASS: {e}")
-            reviewer_result = {
-                "decision": "PASS",
-                "confidence_score": 0.85,
-                "reject_reason": None,
-            }
+        is_approved      = review_result.get("is_approved", True)
+        reviewer_reason  = review_result.get("feedback", "")
+        reasoning_log    = review_result.get("reasoning", "")
 
-        decision         = reviewer_result.get("decision", "PASS").upper()
-        confidence_score = float(reviewer_result.get("confidence_score", 0.85))
-        reviewer_reason  = reviewer_result.get("reject_reason") or ""
-
-        # Enforce ngưỡng: nếu confidence_score >= PASS_THRESHOLD thì PASS dù decision là gì
-        if confidence_score >= PASS_THRESHOLD:
-            decision = "PASS"
-        else:
-            decision = "REJECT"
+        # Map is_approved → confidence_score để tương thích với log schema cũ
+        confidence_score = 0.9 if is_approved else 0.5
+        decision         = "PASS" if is_approved else "REJECT"
 
         if decision == "PASS":
             # ── PASS: ghi log, break, lưu kết quả ────────────────────────────
@@ -381,11 +424,11 @@ def _run_ai_router_workflow(
                 session_id=session_id,
                 agent_role=AgentRoleEnum.REVIEWER,
                 action=AgentActionEnum.PASS,
-                content=f"PASS tại vòng {iteration} | confidence={confidence_score:.2f}",
+                content=f"PASS tại vòng {iteration} | LocalReviewer | reasoning: {reasoning_log[:200]}",
                 iteration=iteration,
                 confidence_score=confidence_score,
             )
-            print(f"[Reviewer] PASS iter={iteration} confidence={confidence_score:.2f}")
+            print(f"[Reviewer ⚡] PASS iter={iteration} | {reasoning_log[:80]}")
             final_draft = draft_response
             break
 
@@ -396,16 +439,16 @@ def _run_ai_router_workflow(
                 session_id=session_id,
                 agent_role=AgentRoleEnum.REVIEWER,
                 action=AgentActionEnum.REJECT,
-                content=reviewer_reason[:2000],
+                content=f"REJECT tại vòng {iteration} | feedback: {reviewer_reason} | reasoning: {reasoning_log[:200]}",
                 iteration=iteration,
                 confidence_score=confidence_score,
             )
             print(
-                f"[Reviewer] REJECT iter={iteration} "
-                f"confidence={confidence_score:.2f}: {reviewer_reason[:80]}..."
+                f"[Reviewer ⚡] REJECT iter={iteration} | feedback: {reviewer_reason[:80]}"
             )
             reject_reason = reviewer_reason or "Bản nháp vi phạm nguyên tắc sư phạm. Hãy viết lại."
             iteration += 1
+
 
     # ════════════════════════════════════════════════════════════════════════════
     # BƯỚC 3: FALLBACK — khi đã hết MAX_RETRIES mà chưa có bản nháp được PASS

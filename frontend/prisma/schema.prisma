@@ -28,6 +28,7 @@ generator client {
 enum Role {
   STUDENT
   ADMIN
+  PARENT
 }
 
 enum KnowledgeLevel {
@@ -62,7 +63,8 @@ model User {
   image         String?             // Avatar từ Google OAuth
   passwordHash  String?             // Optional: null khi dùng Google OAuth
   role          Role      @default(STUDENT)
-  gradeLevel    Int       @default(6)
+  gradeLevel    Int?      // Optional: null khi chưa onboarding
+  isOnboarded   Boolean   @default(false) // false = cần điền form profile lần đầu
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -72,6 +74,9 @@ model User {
   chatSessions   ChatSession[]
   systemLogs     SystemLog[]
   conceptMastery ConceptMastery[]
+  // Parent relations
+  childLinks     ParentStudent[] @relation("ParentLinks")  // Phụ huynh -> danh sách con
+  parentLinks    ParentStudent[] @relation("StudentLinks") // Học sinh -> danh sách bố mẹ
 }
 
 // ─── NextAuth Models (bắt buộc cho PrismaAdapter) ────────────────────────────
@@ -110,6 +115,25 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// ─── Parent-Student Linking ───────────────────────────────────────────────────
+
+/// Bảng liên kết tài khoản Phụ huynh với tài khoản Học sinh.
+/// Một phụ huynh có thể theo dõi nhiều con, một học sinh có thể có nhiều phụ huynh.
+model ParentStudent {
+  id        String   @id @default(cuid())
+  parentId  String
+  studentId String
+  nickname  String?  // Biệt danh phụ huynh đặt cho con (VD: "Con trai lớn")
+  createdAt DateTime @default(now())
+
+  parent  User @relation("ParentLinks",  fields: [parentId],  references: [id], onDelete: Cascade)
+  student User @relation("StudentLinks", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, studentId])
+  @@index([parentId])
+  @@index([studentId])
 }
 
 // ─── Learning Models ──────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ import { type ReactNode } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import AdminUserMenu from "./components/AdminUserMenu";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -17,6 +18,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         *,*::before,*::after{box-sizing:border-box;font-family:'Inter',sans-serif;}
         body{margin:0;background:#0a0f1e;}
+        .admin-nav-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; color: #94a3b8; font-size: 13px; text-decoration: none; transition: all 0.2s; }
+        .admin-nav-link:hover { background: rgba(99,102,241,0.12); color: #c7d2fe; }
       `}</style>
       <div style={{ minHeight: "100vh", display: "flex", background: "linear-gradient(135deg,#0a0f1e 0%,#0d1333 100%)" }}>
 
@@ -32,6 +35,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
           {[
             { href: "/admin", icon: "📊", label: "Dashboard" },
+            { href: "/admin/users", icon: "👥", label: "Học sinh" },
             { href: "/admin/content", icon: "📚", label: "Nội dung" },
             { href: "/admin/experiments", icon: "🔬", label: "Thực nghiệm" },
             { href: "/", icon: "←", label: "Về trang chủ" },
@@ -39,20 +43,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             <a
               key={item.href}
               href={item.href}
-              style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10, color: "#94a3b8", fontSize: 13, textDecoration: "none", transition: "all 0.2s" }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLAnchorElement).style.background = "rgba(99,102,241,0.12)";
-                (e.currentTarget as HTMLAnchorElement).style.color = "#c7d2fe";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLAnchorElement).style.background = "transparent";
-                (e.currentTarget as HTMLAnchorElement).style.color = "#94a3b8";
-              }}
+              className="admin-nav-link"
             >
               <span style={{ fontSize: 16 }}>{item.icon}</span>
               {item.label}
             </a>
           ))}
+          <AdminUserMenu />
         </aside>
 
         {/* Content area */}

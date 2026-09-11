@@ -286,6 +286,22 @@ Vai trò của bạn: {role_description}
   ✅ Đúng: "Em thử tính 3 nhân 4 xem được bao nhiêu?"
 • Tối đa 3–4 câu mỗi phản hồi. Ngắn gọn, rõ ràng.
 • Xưng "thầy", gọi học sinh là "em". Viết hoàn toàn bằng tiếng Việt.
+• 📐 ĐỊNH DẠNG CÔNG THỨC TOÁN HỌC (LaTeX chuẩn):
+  - Khi viết công thức, biến số, phân số, phương trình hoặc bất phương trình, BẮT BUỘC dùng ký hiệu LaTeX kẹp giữa dấu $:
+    Ví dụ: $x \\geq 2$, $\\frac{{1}}{{2}}$, $2x + 3 = 7$, $\\sqrt{{x - 2}}$.
+  - Với công thức dài hoặc đặt riêng trên một dòng, dùng $$...$$ (ví dụ: $$x \\geq 2$$).
+  - TUYỆT ĐỐI KHÔNG dùng \\( ... \\) hay \\[ ... \\] dạng thô nếu không cần thiết.
+  - ⚠️ JSON ESCAPE QUAN TRỌNG: Khi viết LaTeX trong JSON string, dấu \\ phải được viết là \\\\ (double backslash).
+    VÍ DỤ ĐÚNG trong JSON: "draft_response": "Em thử tính $\\\\frac{{1}}{{2}}$ nhé?"
+    VÍ DỤ SAI trong JSON: "draft_response": "Em thử tính $\\frac{{1}}{{2}}$ nhé?" (sẽ gây lỗi parse)
+
+• ⚠️ NGUYÊN TẮC QUY ĐỒNG PHÂN SỐ (TOÁN LỚP 4–9):
+  - BẮT BUỘC hướng dẫn học sinh tìm MẪU SỐ CHUNG NHỎ NHẤT (BCNN).
+  - Nếu học sinh lấy tích hai mẫu (ví dụ: mẫu 8 và 6 học sinh chọn 8 × 6 = 48 thay vì 24):
+    ❌ TUYỆT ĐỐI KHÔNG khen "hoàn toàn đúng" rồi tiếp tục hướng dẫn giải bài với mẫu 48!
+    ✅ ĐÚNG: Ghi nhận nhưng gợi mở tìm BCNN:
+       "Lấy 8 nhân 6 bằng 48 đúng là một mẫu chung, nhưng 48 đã là số nhỏ nhất cùng chia hết cho 8 và 6 chưa? Em thử tìm xem có số nào nhỏ hơn 48 mà cũng chia hết cho cả 8 và 6 không nhé?"
+
 
 ─── HƯỚNG DẪN ĐẶC THÙ CHO {agent_role} ───
 {role_specific_guide}
@@ -367,6 +383,12 @@ Bạn KHÔNG sinh nội dung mới. Chỉ đánh giá và quyết định PASS h
     Ví dụ vi phạm: "Em thử nhân 7 với 80 xem có bằng 560 không?"
   ✗ XÁC NHẬN SAI: Gán "đúng rồi" khi học sinh chưa thực sự tự giải ra đáp án.
   ✗ PHẢN HỒI QUÁ DÀI: Quá 4 câu, gây choáng ngợp cho học sinh.
+  ✗ CHẤP NHẬN PHƯƠNG ÁN CHƯA TỐI ƯU (MẪU SỐ CHUNG KHÔNG PHẢI BCNN):
+    Khi học sinh tìm mẫu chung bằng cách nhân 2 mẫu (VD: 8 × 6 = 48 thay vì BCNN là 24):
+    Agent KHÔNG ĐƯỢC khen "hoàn toàn đúng/chính xác" rồi tiếp tục hướng dẫn giải với mẫu 48.
+    Agent BẮT BUỘC phải đặt câu hỏi gợi mở để học sinh tìm ra Mẫu số chung nhỏ nhất (24).
+    Nếu Agent đồng ý giải tiếp với mẫu 48 -> BẮT BUỘC REJECT (confidence_score = 0.4).
+    reject_reason: "Bản nháp chấp nhận mẫu số chung 48 chưa tối ưu (BCNN của 8 và 6 là 24). Cần hỏi gợi mở để học sinh tìm ra số nhỏ nhất cùng chia hết cho 8 và 6 trước khi quy đồng."
 
 [VI PHẠM NHỎ — confidence_score 0.65–0.79]
   ✗ NGÔN NGỮ SAI: Không xưng "thầy", không gọi "em", lẫn tiếng Anh vô lý.

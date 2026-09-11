@@ -1,0 +1,73 @@
+# Dependencies & Package Managers
+node_modules/
+*/node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Python Virtual Environments & Cache
+venv/
+.venv/
+*/venv/
+*/.venv/
+ENV/
+env/
+__pycache__/
+*/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Next.js & Build outputs
+.next/
+*/.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+.vercel/
+
+# Environment variables & secrets
+.env
+.env*.local
+.env.production
+.env.development
+*.env
+*.env.local
+!.env.example
+!*.env.example
+*.pem
+*.key
+*.cert
+
+# Databases
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Heavy generated documents & exports
+docs/all_code.md
+all_code.md
+
+# IDE & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Testing & Coverage
+coverage/
+.coverage
+

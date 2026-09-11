@@ -7,6 +7,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import StatsCharts from "./components/StatsCharts";
+
 
 async function getStats() {
   const [totalUsers, totalContents, totalSessions, completedSessions, frictionEvents, successfulReflections] =
@@ -128,6 +130,10 @@ export default async function AdminDashboard() {
           📥 Xuất raw metrics JSON →
         </a>
       </div>
+
+      {/* ── BIỂU ĐỒ THỐNG KÊ ──────────────────────────────────────────────── */}
+      <StatsCharts />
     </div>
   );
 }
+
