@@ -139,7 +139,6 @@
   - Dựng giao diện hoàn chỉnh bằng Next.js (App Router) và Tailwind CSS, chuẩn Responsive 100% trên Desktop, Tablet và Mobile.
   - Form Đăng nhập kết nối thành công với API Backend, nhận và lưu trữ an toàn Access/Refresh Token vào Cookie/LocalStorage.
   - Trang Khách (Guest) hiển thị đúng cảnh báo trải nghiệm dùng thử và cho phép người dùng chọn Khối lớp học tập.
-  - Cấu hình thành công Vercel GitHub App tự động tạo Preview Deployment mượt mà mỗi khi tạo Pull Request mới.
 
 ## Sprint 3: Dựng Giao Diện Chat & Quản Lý Lịch Sử
 **(Thời gian: 19-Sep đến 02-Oct)**

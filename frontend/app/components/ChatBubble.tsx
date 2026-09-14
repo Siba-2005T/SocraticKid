@@ -91,18 +91,6 @@ function getBubbleConfig(status?: string) {
         className: "",
         dashed: false,
       };
-    case "reflection_required":
-    case "reflection_weak":
-      return {
-        bg: "rgba(168,85,247,0.10)",
-        border: "2px dashed rgba(168,85,247,0.45)",
-        color: "#E9D5FF",
-        icon: "🔮",
-        label: "Em hãy suy nghĩ thêm...",
-        labelColor: "#A855F7",
-        className: "",
-        dashed: true,
-      };
     case "correct":
       return {
         bg: "rgba(52,211,153,0.12)",
@@ -263,9 +251,6 @@ function UserBubble({
 function AIBubble({ message }: ChatBubbleProps) {
   const config = getBubbleConfig(message.status);
   const isCorrect = message.status === "correct";
-  const isReflection =
-    message.status === "reflection_required" ||
-    message.status === "reflection_weak";
 
   const hasConfettied = useRef(false);
 
@@ -353,28 +338,6 @@ function AIBubble({ message }: ChatBubbleProps) {
           }}
         >
           <MarkdownContent text={message.text} />
-
-          {/* Reflection: hướng dẫn dùng khung chat chính bên dưới */}
-          {isReflection && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: "8px 12px",
-                borderRadius: 8,
-                background: "rgba(168,85,247,0.06)",
-                border: "1px dashed rgba(168,85,247,0.3)",
-                color: "rgba(233,213,255,0.6)",
-                fontSize: 12,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <span>⌨️</span>
-              <span>Hãy giải thích lý do của em bên dưới rồi nhấn <strong>Gửi</strong> nhé!</span>
-            </div>
-          )}
-
 
           <p
             style={{

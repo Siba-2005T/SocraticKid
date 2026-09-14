@@ -15,7 +15,7 @@
 | **Framework** | Next.js 16.3.0 (App Router) | Server-side rendering, React Server Components (RSC), Client Components (`"use client"`), Next.js API Routes (`app/api/`) |
 | **UI & Styling** | React 19.2.8 + Tailwind CSS v4 | Glassmorphic dark design system (`#0a0f1e` base theme), responsive layouts, CSS keyframe micro-animations (`fadeUp`, `blink`) |
 | **Language** | TypeScript 5 | Strict type-checking, defined interfaces for conversation messages, multi-agent responses, and API contracts |
-| **AI Orchestration**| `@google/generative-ai` (v0.24.1) | Direct connection to Google Gemini models (`gemini-3.1-flash-lite` / `gemini-1.5-flash`), structured JSON output parsing |
+| **AI Orchestration**| `@google/generative-ai` (v0.24.1) | Direct connection to Google Gemini models (`gemini-3.7-flash` / `gemini-3.1-flash-lite`), structured JSON output parsing |
 | **Database (Planned)** | Prisma ORM + Neon Serverless DB | PostgreSQL serverless connection pooling over WebSocket / HTTP pooler |
 | **Auth (Planned)** | NextAuth.js | Credentials Provider with role-based access control (`STUDENT` vs `ADMIN`) |
 
@@ -249,7 +249,7 @@ function buildMultiAgentPrompt(
 ```
 
 ### 3.2 Model Choice & Quota Resilience
-- **Model Selected:** `gemini-3.1-flash-lite` (low latency, high throughput, lightweight JSON generation).
+- **Model Selected:** `gemini-3.1-flash-lite` (low latency for Orchestrator/Reviewer) and `gemini-3.7-flash` (reasoning for Tutor).
 - **Configuration:** `temperature: 0.4`, `topP: 0.9`, `responseMimeType: "application/json"`.
 - **Fallback & Quota Retry:**
   - Double attempt loop with Exponential Backoff (`1500ms` delay between attempt 1 and attempt 2).
@@ -350,7 +350,7 @@ Before deploying the application to Vercel, the following pending items require 
    - [ ] Migrate single-page `app/page.tsx` into dynamic student route `app/learn/[contentId]/page.tsx` to bind specific math/science problems to chat sessions.
 
 5. **Prompt Refinement & Edge Cases:**
-   - [ ] In `app/api/tutor/route.ts`, verify that `gemini-3.1-flash-lite` or `gemini-1.5-flash` model name matches your Google AI Studio key permissions.
+   - [ ] In `backend/.env`, verify that the `GEMINI_MODEL_*` settings match your Google AI Studio key permissions.
 
 ---
 *End of Technical Summary.

@@ -65,6 +65,16 @@ export default function GuestHome() {
     return () => clearTimeout(timer);
   }, [messages, isLoading]);
 
+  // ── Auto resize khung nhập liệu theo nội dung (tối thiểu 1 dòng, tự dãn khi nhiều dòng) ────
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      const scrollH = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.min(Math.max(scrollH, 28), 180)}px`;
+      inputRef.current.style.overflowY = scrollH > 180 ? "auto" : "hidden";
+    }
+  }, [input]);
+
   const handleFileSelect = useCallback(async (file: File) => {
     if (!file.type.startsWith("image/") && file.type !== "application/pdf") return;
     if (file.size > 10 * 1024 * 1024) {
@@ -311,7 +321,21 @@ export default function GuestHome() {
               onPaste={handlePaste}
               placeholder={attachment ? "Thêm câu hỏi cho ảnh này..." : "Hỏi Soc bất cứ điều gì, hoặc dán ảnh vào đây..."}
               rows={1}
-              style={{ flex: 1, background: "none", border: "none", outline: "none", color: "#E2E8F0", fontSize: 16, fontFamily: "inherit", resize: "none", lineHeight: 1.5, maxHeight: 140, overflowY: "auto" }}
+              style={{
+                flex: 1,
+                background: "none",
+                border: "none",
+                outline: "none",
+                color: "#E2E8F0",
+                fontSize: 16,
+                fontFamily: "inherit",
+                resize: "none",
+                lineHeight: 1.5,
+                minHeight: "28px",
+                maxHeight: 180,
+                overflowY: "hidden",
+                padding: "2px 0",
+              }}
             />
             
             {/* Hidden file input */}

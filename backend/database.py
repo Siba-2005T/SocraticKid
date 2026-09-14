@@ -51,8 +51,6 @@ class AgentStatusEnum:
     OFF_TOPIC             = "OFF_TOPIC"
     CORRECT               = "CORRECT"
     WRONG_FIRST_ATTEMPT   = "WRONG_FIRST_ATTEMPT"
-    REFLECTION_REQUIRED   = "REFLECTION_REQUIRED"
-    REFLECTION_WEAK       = "REFLECTION_WEAK"
     HINT                  = "HINT"
     CHAT                  = "CHAT"
 

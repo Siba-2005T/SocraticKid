@@ -164,6 +164,7 @@ class LocalReviewerAgent:
         clean_question = self._normalize_text(student_question)
         clean_expected = self._normalize_text(expected_answer)
         clean_response = self._normalize_text(scaffolding_response)
+        response_lower = clean_response.lower()
 
         reasoning_logs: list[str] = []
 
@@ -185,19 +186,37 @@ class LocalReviewerAgent:
             }
 
         # 1.2 Kiểm tra dấu hỏi '?' trong phần cuối của response
-        if not self._response_ends_with_question(clean_response):
-            reasoning_logs.append(
-                f"[FAIL Lớp 1 - Cấu trúc]: {self.QUESTION_MARK_LOOKBACK_CHARS} ký tự cuối và nửa sau response không chứa dấu hỏi '?'."
-            )
-            return {
-                "is_approved": False,
-                "reasoning": " -> ".join(reasoning_logs),
-                "feedback": "Câu trả lời phải kết thúc bằng một câu hỏi gợi mở, không được giảng giải một chiều.",
-            }
+        ends_with_question = self._response_ends_with_question(clean_response)
 
-        reasoning_logs.append(
-            f"[PASS Lớp 1]: Cấu trúc Socratic hợp lệ ({word_count} từ, có câu hỏi gợi mở ở cuối)."
+        # Ngoại lệ: Nếu học sinh đã làm đúng/chọn đúng đáp án và phản hồi là lời khen ngợi/chốt kết quả,
+        # không bắt buộc phải có dấu hỏi '?' (học sinh đã giải xong thì khen ngợi và kết thúc).
+        is_praise_correct = any(
+            phrase in response_lower
+            for phrase in (
+                "chính xác", "hoàn toàn đúng", "đúng rồi", "rất đúng",
+                "xuất sắc", "tuyệt vời", "làm rất tốt", "chúc mừng",
+                "chuẩn rồi", "đáp án đúng", "kết quả đúng",
+            )
         )
+
+        if not ends_with_question:
+            if is_praise_correct:
+                reasoning_logs.append(
+                    f"[PASS Lớp 1]: Phản hồi khen ngợi học sinh hoàn thành đúng ({word_count} từ, được miễn dấu '?' kết thúc)."
+                )
+            else:
+                reasoning_logs.append(
+                    f"[FAIL Lớp 1 - Cấu trúc]: {self.QUESTION_MARK_LOOKBACK_CHARS} ký tự cuối và nửa sau response không chứa dấu hỏi '?'."
+                )
+                return {
+                    "is_approved": False,
+                    "reasoning": " -> ".join(reasoning_logs),
+                    "feedback": "Câu trả lời phải kết thúc bằng một câu hỏi gợi mở, không được giảng giải một chiều.",
+                }
+        else:
+            reasoning_logs.append(
+                f"[PASS Lớp 1]: Cấu trúc Socratic hợp lệ ({word_count} từ, có câu hỏi gợi mở ở cuối)."
+            )
 
         # =====================================================================
         # LỚP 2: KIỂM TRA LỘ ĐÁP ÁN (Answer Leakage Check)
@@ -457,6 +476,21 @@ if __name__ == "__main__":
     print("\n--- TEST CASE 10: [MỚI] Hỏi về lũy thừa (KNOWLEDGE_TRACING) ---")
     print(f"Kết quả: {res10['is_approved']} | {res10['reasoning']}")
     assert res10["is_approved"] is True, "TC10 phải PASS! (câu hỏi lũy thừa hợp lệ)"
+
+    # -------------------------------------------------------------------------
+    # TEST CASE 11: [MỚI] Học sinh chọn đáp án đúng -> Phản hồi khen ngợi (không cần dấu '?')
+    # -------------------------------------------------------------------------
+    q11 = "C"
+    ans11 = "C"
+    resp11 = (
+        "Tuyệt vời quá em ơi! Đáp án C là hoàn toàn chính xác rồi đấy. "
+        "Phép tính thu gọn biểu thức x^2 + 3x - x - 3 bằng x^2 + 2x - 3. "
+        "Em làm bài này xuất sắc lắm!"
+    )
+    res11 = reviewer.review(q11, ans11, resp11)
+    print("\n--- TEST CASE 11: [MỚI] Khen ngợi học sinh làm đúng (không có '?') ---")
+    print(f"Kết quả: {res11['is_approved']} | {res11['reasoning']}")
+    assert res11["is_approved"] is True, "TC11 phải PASS! (khen ngợi làm đúng được miễn dấu '?')"
 
     print("\n" + "=" * 80)
     print("TẤT CẢ TEST CASES ĐỀU HOÀN THÀNH CHÍNH XÁC 100%! 🎉")

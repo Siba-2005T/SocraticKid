@@ -71,3 +71,10 @@ pnpm-debug.log*
 coverage/
 .coverage
 
+# ML Model binary (train lại từ intent_data.csv bằng train_local_model.py)
+*.pkl
+
+# Scratch / temp scripts
+test_ml.py
+test_models.py
+sort_dataset.py

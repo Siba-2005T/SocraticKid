@@ -42,17 +42,17 @@ PASS_THRESHOLD = 0.8     # Ngưỡng confidence_score để Reviewer PASS (chỉ
 genai.configure(api_key=settings.GEMINI_API_KEY)
 
 _model = genai.GenerativeModel(
-    model_name="gemini-flash-lite-latest",
+    model_name=getattr(settings, "GEMINI_MODEL_TUTOR", "gemini-3.7-flash"),
     generation_config=genai.GenerationConfig(
         temperature=0.3,
         top_p=0.9,
-        max_output_tokens=1024,
+        max_output_tokens=4096,
         response_mime_type="application/json",
     ),
 )
 
 # ─── Singleton Agents (Python-native, không tốn API call) ─────────────────────
-_orchestrator   = OrchestratorAgent(model_name="gemini-flash-lite-latest")
+_orchestrator   = OrchestratorAgent()
 _local_reviewer = LocalReviewerAgent()
 
 # ─── Pydantic Schemas ─────────────────────────────────────────────────────────
@@ -97,7 +97,7 @@ def _safe_parse_json(text: str) -> dict:
 
     # Thử parse trực tiếp trước
     try:
-        return json.loads(cleaned)
+        return json.loads(cleaned, strict=False)
     except json.JSONDecodeError:
         pass
 
@@ -123,7 +123,7 @@ def _safe_parse_json(text: str) -> dict:
         i += 1
 
     try:
-        return json.loads("".join(fixed))
+        return json.loads("".join(fixed), strict=False)
     except json.JSONDecodeError:
         pass
 
@@ -132,7 +132,7 @@ def _safe_parse_json(text: str) -> dict:
     end = cleaned.rfind("}")
     if start != -1 and end != -1 and end > start:
         try:
-            return json.loads(cleaned[start:end + 1])
+            return json.loads(cleaned[start:end + 1], strict=False)
         except json.JSONDecodeError:
             pass
 
@@ -142,8 +142,10 @@ def _safe_parse_json(text: str) -> dict:
 def _call_llm(prompt: str, attachment: Optional[AttachmentInput] = None) -> dict:
     """
     Gọi Gemini LLM đồng bộ (sync) — được wrap qua asyncio.to_thread bởi caller.
-    Tự động retry 1 lần nếu lỗi không phải quota.
+    Tự động retry với backoff thông minh khi gặp lỗi rate limit (429) hoặc timeout (504).
     """
+    import time
+
     parts: list = [prompt]
     if attachment and attachment.base64 and attachment.mimeType:
         parts.append({
@@ -154,21 +156,35 @@ def _call_llm(prompt: str, attachment: Optional[AttachmentInput] = None) -> dict
         })
 
     last_err: Exception | None = None
-    for attempt in range(1, 3):
+    MAX_ATTEMPTS = 3
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response = _model.generate_content(
                 parts,
-                request_options={"timeout": 35},
+                request_options={"timeout": 45},
             )
             return _safe_parse_json(response.text)
         except Exception as err:
             last_err = err
-            print(f"[LLM] attempt {attempt} failed: {type(err).__name__}: {err}")
-            if _is_quota_error(err):
-                raise
-            if attempt < 2:
-                import time
-                time.sleep(1.0)
+            print(f"[LLM] attempt {attempt}/{MAX_ATTEMPTS} failed: {type(err).__name__}: {err}")
+
+            if attempt < MAX_ATTEMPTS:
+                delay = 2.0
+                err_str = str(err)
+                # Tự động đọc thời gian retry mà Google yêu cầu (ví dụ: 'retry in 1.14s')
+                m = re.search(r"retry in (\d+(?:\.\d+)?)s", err_str, re.IGNORECASE)
+                if m:
+                    delay = max(float(m.group(1)) + 0.5, 1.5)
+                elif _is_quota_error(err):
+                    delay = 2.5
+
+                print(f"[LLM] Đang tạm dừng {delay:.1f}s trước khi tự động gọi lại...")
+                time.sleep(delay)
+            else:
+                if _is_quota_error(err):
+                    raise
+
     raise last_err  # type: ignore[misc]
 
 
@@ -323,7 +339,7 @@ def _run_ai_router_workflow(
     is_fallback      = orch_result.get("is_fallback", False)
 
     # Validate selected_agent — fallback về SCAFFOLDING nếu giá trị không hợp lệ
-    valid_agents = {"KNOWLEDGE_TRACING", "MISCONCEPTION", "SCAFFOLDING", "SAFETY", "REFLECTION"}
+    valid_agents = {"KNOWLEDGE_TRACING", "MISCONCEPTION", "SCAFFOLDING", "SAFETY"}
     if selected_agent not in valid_agents:
         print(f"[Orchestrator] Invalid agent '{selected_agent}', defaulting to SCAFFOLDING")
         selected_agent = "SCAFFOLDING"
@@ -372,6 +388,8 @@ def _run_ai_router_workflow(
             )
         except Exception as e:
             print(f"[{selected_agent}] iter={iteration} LLM error: {e}")
+            if _is_quota_error(e):
+                raise e
             break  # Thoát vòng lặp, sẽ rơi vào fallback
 
         draft_response = agent_result.get("draft_response", "")
@@ -490,7 +508,6 @@ def _map_agent_to_status(agent_role: str) -> str:
         "MISCONCEPTION":     "wrong_first_attempt",
         "SCAFFOLDING":       "hint",
         "SAFETY":            "off_topic",
-        "REFLECTION":        "reflection_required",
     }.get(agent_role, "chat")
 
 

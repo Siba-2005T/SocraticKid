@@ -159,11 +159,13 @@ export default function UserDashboard() {
     setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
   }, [messages, isLoading]);
 
-  // ── Auto resize textarea ────────────────────────────────────────────────
+  // ── Auto resize textarea theo nội dung (tối thiểu 1 dòng, tự dãn khi nhiều dòng) ────
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = textareaRef.current.scrollHeight + "px";
+      const scrollH = textareaRef.current.scrollHeight;
+      textareaRef.current.style.height = `${Math.min(Math.max(scrollH, 28), 180)}px`;
+      textareaRef.current.style.overflowY = scrollH > 180 ? "auto" : "hidden";
     }
   }, [input]);
 
@@ -1195,9 +1197,10 @@ export default function UserDashboard() {
                   fontFamily: "inherit",
                   resize: "none",
                   lineHeight: 1.5,
-                  maxHeight: 160,
-                  overflowY: "auto",
-                  minHeight: "24px",
+                  minHeight: "28px",
+                  maxHeight: 180,
+                  overflowY: "hidden",
+                  padding: "2px 0",
                 }}
               />
             </div>

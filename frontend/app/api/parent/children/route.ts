@@ -61,7 +61,7 @@ export async function GET() {
         totalMessages++;
         if (msg.status === "CORRECT") correctCount++;
         else if (msg.status === "HINT") hintCount++;
-        else if (["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"].includes(msg.status ?? "")) frictionCount++;
+        else if (msg.status === "WRONG_FIRST_ATTEMPT") frictionCount++;
       }
     }
 

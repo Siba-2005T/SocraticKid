@@ -1,28 +1,38 @@
 """
-OrchestratorAgent - Bộ điều phối phân luồng câu hỏi học sinh theo KIẾN TRÚC HYBRID 2 TẦNG.
+OrchestratorAgent - Bộ điều phối phân luồng câu hỏi học sinh theo KIẾN TRÚC ZERO-API.
 
-1. Tầng 1: Fast-Path Router (Python thuần, ~2ms latency, 0đ API).
-2. Tầng 2: Slow-Path Fallback (Gọi Gemini API khi ngữ cảnh phức tạp, câu dài).
+Toàn bộ logic định tuyến chạy 100% cục bộ (Offline), không gọi Gemini API.
+Phản hồi trong < 5ms, tiết kiệm 100% quota cho Tutor Agent.
+
+Kiến trúc 3 Trụ cột:
+  Trụ 1 (Structural Pattern Engine) : Regex + Ngữ pháp câu + Toán học (~0ms).
+  Trụ 2 (ML Semantic Router)        : TF-IDF + Logistic Regression cục bộ (~2ms).
+  Trụ 3 (State Machine)             : Suy luận từ ngữ cảnh lịch sử hội thoại (~0ms).
 """
 
 import asyncio
-import json
 import re
+import pathlib
 from fractions import Fraction
-from typing import Any, Dict, Optional, Tuple, TypedDict
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
-# Import module prompts nội bộ
+# ── Toán học nâng cao: sympy để đánh giá biểu thức ─────────────────────────
 try:
-    from .agent_prompts import build_orchestrator_prompt, _format_history
+    import sympy
+    _SYMPY_AVAILABLE = True
 except ImportError:
-    from agent_prompts import build_orchestrator_prompt, _format_history
+    sympy = None
+    _SYMPY_AVAILABLE = False
 
-# Import Gemini SDK & Settings nếu khả dụng
+# ── Joblib để load ML Model ──────────────────────────────────────────────────
 try:
-    import google.generativeai as genai
+    import joblib
+    _JOBLIB_AVAILABLE = True
 except ImportError:
-    genai = None
+    joblib = None
+    _JOBLIB_AVAILABLE = False
 
+# ── Settings ─────────────────────────────────────────────────────────────────
 try:
     from config import settings
 except ImportError:
@@ -32,147 +42,553 @@ except ImportError:
         settings = None
 
 
+# =============================================================================
+# TypedDict
+# =============================================================================
 class RoutingResult(TypedDict):
     """Cấu trúc dữ liệu kết quả phân luồng của Orchestrator."""
-    selected_agent: str      # "SCAFFOLDING" | "MISCONCEPTION" | "REFLECTION" | "KNOWLEDGE_TRACING" | "SAFETY"
-    task_description: str    # Chỉ đạo cụ thể cho agent tiếp theo làm việc (dưới 3 câu)
+    selected_agent: str      # "SCAFFOLDING" | "MISCONCEPTION" | "KNOWLEDGE_TRACING" | "SAFETY"
+    task_description: str    # Chỉ đạo cụ thể cho agent tiếp theo (< 3 câu)
     routing_scratchpad: str  # Ghi chú suy luận nội bộ
-    is_fallback: bool        # False nếu giải quyết bằng Fast-Path, True nếu gọi Gemini
+    is_fallback: bool        # Luôn False trong kiến trúc Zero-API
 
 
+# =============================================================================
+# Template Engine — Sinh task_description chuẩn chỉnh, không cần LLM
+# =============================================================================
+def _build_task_description(
+    agent: str,
+    message: str,
+    problem_context: Optional[dict] = None,
+    student_ans: Optional[str] = None,
+    expected_ans: Optional[str] = None,
+) -> str:
+    """
+    Dynamic Template Engine — sinh task_description có ngữ cảnh bài học.
+    Thay thế hoàn toàn việc để Gemini tự viết task_description.
+    """
+    problem_text = ""
+    if problem_context:
+        problem_text = (
+            problem_context.get("problemText")
+            or problem_context.get("problem_text")
+            or ""
+        )
+
+    if agent == "SAFETY":
+        return (
+            f"Học sinh đang giao tiếp ngoài bài học: '{message[:60]}'. "
+            "Hãy phản hồi thân thiện, lịch sự và dẫn dắt học sinh quay lại tập trung vào bài toán."
+        )
+
+    if agent == "KNOWLEDGE_TRACING":
+        topic = message.replace("là gì", "").replace("thầy ơi", "").replace("vậy thầy", "").strip()
+        return (
+            f"Học sinh đang hỏi về khái niệm/lý thuyết: '{topic[:50]}'. "
+            "Đặt 1-2 câu hỏi ngắn thăm dò để xác định học sinh đang hiểu đến đâu "
+            "trước khi giải thích. Không giảng ngay, phải kiểm tra nền tảng trước."
+        )
+
+    if agent == "MISCONCEPTION":
+        if student_ans and expected_ans:
+            return (
+                f"Học sinh nộp đáp án '{student_ans}' — chưa chính xác (đáp án đúng: '{expected_ans}'). "
+                f"{'Bài: ' + problem_text[:60] + '. ' if problem_text else ''}"
+                "Dùng câu hỏi Socratic để học sinh tự tìm ra bước tính sai. "
+                "Tuyệt đối không tiết lộ đáp án đúng."
+            )
+        return (
+            f"Học sinh đang hiểu sai hoặc tính sai: '{message[:60]}'. "
+            "Xác định chính xác bước sai và đặt câu hỏi gợi mở để học sinh tự phát hiện lỗi."
+        )
+
+    # SCAFFOLDING (default)
+    if problem_text:
+        return (
+            f"Học sinh cần hỗ trợ bài: '{problem_text[:70]}'. "
+            "Dùng phương pháp Socratic: đặt câu hỏi gợi mở cho bước tiếp theo, "
+            "tuyệt đối không giải hộ toàn bộ bài."
+        )
+    return (
+        "Học sinh cần được dẫn dắt từng bước. "
+        "Dùng phương pháp Socratic: hỏi về bước học sinh vừa làm, "
+        "rồi đặt câu hỏi cho bước tiếp theo. Không giải hộ."
+    )
+
+
+# =============================================================================
+# OrchestratorAgent
+# =============================================================================
 class OrchestratorAgent:
     """
-    Orchestrator Agent điều phối câu hỏi học sinh theo kiến trúc Hybrid 2 tầng:
-    - Fast-Path: Quy tắc Regex & Toán học bằng Python thuần.
-    - Slow-Path: Gọi Gemini Flash khi gặp câu giải thích dài hoặc câu hỏi phức tạp.
+    Orchestrator Agent điều phối câu hỏi học sinh theo KIẾN TRÚC ZERO-API (100% Cục bộ).
+
+    Trụ cột 1 — Structural Pattern Engine : Regex, Ngữ pháp câu, Toán học (~0ms, 0 API).
+    Trụ cột 2 — ML Semantic Router        : TF-IDF + Logistic Regression (~2ms, 0 API).
+    Trụ cột 3 — State Machine             : Suy luận từ ngữ cảnh hội thoại (~0ms, 0 API).
     """
 
-    # Danh sách từ xấu / xúc phạm
-    PROFANITY_LIST: tuple[str, ...] = (
+    # ── Danh sách từ xấu / xúc phạm ─────────────────────────────────────────
+    PROFANITY_LIST: tuple = (
         "đm", "dcm", "dm", "vcl", "vl", "đĩ", "cặc", "lồn",
         "chó chết", "ngu ngốc", "chết đi", "cút đi", "mẹ mày",
         "thằng chó", "địt", "mẹ kiếp",
     )
 
-    # Từ khóa chào hỏi ngắn
-    GREETING_KEYWORDS: tuple[str, ...] = (
-        "chào", "hi", "hello", "alo", "thầy ơi", "bot ơi",
-        "chào thầy", "chào soc", "helo", "ê", "chào bạn",
+    # ── Từ bắt đầu lời chào (dùng cho startswith) ────────────────────────────
+    GREETING_STARTS: tuple = (
+        "chào", "hi ", "hi\n", "hello", "alo ", "alo\n",
+        "helo", "hế lô", "hé lô", "hey ", "yo ", "ê thầy",
+    )
+    GREETING_EXACT: tuple = ("hi", "alo", "hey", "yo", "ê")
+
+    # ── Tín hiệu "đang hỏi bài học" — nếu có trong câu chào thì KHÔNG route SAFETY ──
+    STUDY_SIGNALS: tuple = (
+        "bài", "làm sao", "chỉ em", "hướng dẫn", "tính",
+        "giải", "khái niệm", "là gì", "đáp án", "bước",
+        "phân số", "mẫu số", "tử số", "quy đồng", "bcnn", "ucln",
     )
 
-    # Từ khóa ngoài lề / rủ chơi game
-    OFFTOPIC_KEYWORDS: tuple[str, ...] = (
-        "chơi game", "liên quân", "chán quá", "thầy mấy tuổi",
-        "yêu đương", "free fire", "roblox", "bắn pubg", "chơi cùng",
+    # ── Tín hiệu ngoài lề (luôn là SAFETY, dù dài bao nhiêu từ) ─────────────
+    OFFTOPIC_SIGNALS: tuple = (
+        "chơi game", "liên quân", "free fire", "roblox", "pubg",
+        "yêu đương", "người yêu", "bạn gái", "bạn trai",
+        "nghỉ học", "không muốn học", "học làm gì",
+        "kể chuyện", "nói chuyện vui",
+        "thầy mấy tuổi", "thầy bao nhiêu tuổi", "thầy có người yêu",
+        "thầy là ai", "thầy là máy", "thầy là robot",
     )
 
-    # Từ khóa cầu cứu / mở bài
-    HELP_KEYWORDS: tuple[str, ...] = (
-        "bài này làm sao", "chỉ em", "hướng dẫn", "bí rồi",
-        "k biết làm", "không biết làm", "chịu rồi", "gợi ý đi",
-        "giúp em", "cứu em", "chỉ bài", "giải giúp", "giúp mình",
+    # ── Từ khóa cầu cứu / cần gợi ý (SCAFFOLDING) ────────────────────────────
+    HELP_SIGNALS: tuple = (
+        # ── Yêu cầu hướng dẫn ───────────────────────────────────────────────
+        "bài này làm sao", "làm sao thầy", "làm thế nào",
+        "chỉ em", "chỉ mình", "hướng dẫn",
+        "bài này lm sao", "lm sao thầy", "lm thế nào",
+        # ── Bí / chịu thua ──────────────────────────────────────────────────
+        "bí rồi", "chịu rồi", "không biết làm", "ko biết làm",
+        "k biết làm", "không biết bắt đầu", "ko biết bắt đầu",
+        "bí quá", "tắc rồi", "stuck rồi", "em bí", "em tắc",
+        "không biết tiếp theo", "ko biết tiếp theo", "k biết tiếp",
+        # ── Nhờ giúp đỡ ─────────────────────────────────────────────────────
+        "giúp em", "cứu em", "giúp mình", "giúp e", "cứu e",
+        "help em", "help mình", "help thầy", "ae giúp",
+        # ── Gợi ý ───────────────────────────────────────────────────────────
+        "gợi ý đi", "cho em gợi ý", "gợi ý nhỏ", "hint đi",
+        "hint thầy", "cho hint", "gợi ý thôi", "1 gợi ý thôi",
+        # ── Hỏi bước tiếp theo ──────────────────────────────────────────────
+        "bước tiếp theo làm gì", "tiếp theo làm gì",
+        "bước tiếp làm gì", "tiếp theo lm gì", "làm gì tiếp",
+        "lm gì tiếp", "tiếp theo là gì", "next step",
+        # ── Không hiểu đề ───────────────────────────────────────────────────
+        "không hiểu đề", "ko hiểu đề", "k hiểu đề",
+        "chưa làm được", "chưa lm được",
+        "bắt đầu từ đâu", "bắt đầu ntn", "bắt đầu từ đâu thầy",
+        # ── Kiểm tra bước đang làm ──────────────────────────────────────────
+        "em làm vậy đúng k", "em làm vậy đúng ko", "em làm đúng chưa",
+        "thầy xem giúp em", "thầy check giúp", "check hộ em",
+        "em làm đến đây rồi", "em mới làm đến đây",
+        # ── Teen code không biết ─────────────────────────────────────────────
+        "ko bt ạ", "ko bt á", "ko biết ạ", "ko biết á",
+        "k bt ạ", "k biết ạ", "k biết á",
+        "không bt ạ", "không bt á",
+        "chưa bt ạ", "chưa bt á", "chưa biết ạ", "chưa biết á",
+        "em chưa bt", "em ko bt", "em k bt",
     )
 
-    def __init__(self, model_name: str = "gemini-1.5-flash") -> None:
+    # ── Tín hiệu hỏi lý thuyết / khái niệm ──────────────────────────────────
+    THEORY_SIGNALS: tuple = (
+        # ── Cấu trúc câu hỏi khái niệm (viết đầy đủ) ───────────────────────
+        "là gì", "là cái gì", "là cái nào", "là số nào", "là chỗ nào",
+        "thế nào là", "như thế nào là", "ntn là",
+        "định nghĩa", "khái niệm", "có nghĩa là gì", "nghĩa là gì",
+        # ── Ôn tập / nhắc lại ───────────────────────────────────────────────
+        "ôn tập", "ôn lại", "nhắc lại", "nhắc em", "nhắc lại đi",
+        "ôn lại kiến thức", "ôn kiến thức", "ôn bài", "nhớ lại",
+        "em quên", "em ko nhớ", "em k nhớ", "em chưa nhớ",
+        "quên mất cách", "quên cách", "không nhớ công thức", "ko nhớ công thức",
+        "k nhớ công thức", "nhắc em lý thuyết", "ôn lý thuyết",
+        # ── Chưa hiểu / cần giải thích ──────────────────────────────────────
+        "giải thích lại", "giải thích cho em", "giải thích đi",
+        "chưa hiểu khái niệm", "không hiểu khái niệm", "ko hiểu khái niệm",
+        "k hiểu khái niệm", "chưa hiểu phần", "không hiểu phần",
+        "chưa hiểu đoạn", "em chưa hiểu cái", "em k hiểu cái",
+        "em ko hiểu cái", "em chưa rõ", "em không rõ", "em ko rõ",
+        # ── Hỏi ví dụ minh họa ──────────────────────────────────────────────
+        "kiến thức nền", "ví dụ minh họa", "cho em ví dụ",
+        "ví dụ đi", "ví dụ thế nào", "ví dụ cụ thể", "ví dụ cho em",
+        "dùng ví dụ", "lấy ví dụ",
+        # ── Hỏi lý do / tại sao ─────────────────────────────────────────────
+        "tại sao phải", "tại sao lại", "tại sao mình", "tại sao cần",
+        "vì sao phải", "vì sao lại", "sao phải", "sao lại phải",
+        # ── So sánh / phân biệt ──────────────────────────────────────────────
+        "khác nhau thế nào", "khác nhau ntn", "khác nhau ở đâu",
+        "phân biệt", "so sánh", "giống nhau không",
+        "khác gì", "khác j", "khác nhau j",
+        # ── Dùng để làm gì ──────────────────────────────────────────────────
+        "dùng để làm gì", "dùng để làm j", "có tác dụng gì", "có tác dụng j",
+        "để làm gì", "để làm j", "có ích gì", "dùng khi nào",
+        # ── Teen code / viết tắt học sinh hay dùng ──────────────────────────
+        "là j vậy", "là j thầy", "là j ạ", "là j á",
+        "là cái j", "là cái j vậy", "là cái j thầy",
+        "nghĩa là j", "có nghĩa là j",
+        "ntn thầy", "ntn ạ", "ntn á", "hiểu ntn", "tính ntn",
+        "lm ntn", "làm ntn", "làm ntn thầy",
+        "cách tính ntn", "cách làm ntn", "giải ntn",
+        # ── Hỏi thẳng về bộ phận phân số ────────────────────────────────────
+        "tử là cái nào", "mẫu là cái nào", "tử là số nào", "mẫu là số nào",
+        "tử là gì", "mẫu là gì", "tử số là gì", "mẫu số là gì",
+        "tử ở đâu", "mẫu ở đâu", "số nào là tử", "số nào là mẫu",
+        "ts là gì", "ms là gì", "ts là cái nào", "ms là cái nào",
+        # ── Hỏi về BCNN / UCLN ──────────────────────────────────────────────
+        "bcnn là gì", "bcnn là j", "ucln là gì", "ucln là j",
+        "bội là gì", "bội là j", "ước là gì", "ước là j",
+        "bội chung là gì", "ước chung là gì",
+        # ── Hỏi về cách tính / công thức ────────────────────────────────────
+        "công thức là gì", "công thức tính", "cách tính là gì",
+        "quy tắc là gì", "quy tắc tính", "em chưa biết công thức",
+        "công thức nào", "áp dụng công thức nào",
+    )
+
+    # ── Mẫu câu lỗi sai rõ ràng (MISCONCEPTION) ──────────────────────────────
+    MISCONCEPTION_SIGNALS: tuple = (
+        "em nghĩ phải", "em tưởng phải", "em tưởng là",
+        "em lấy tử cộng tử mẫu cộng mẫu",
+        "em cộng cả tử cả mẫu",
+        "em nhân chéo",
+        "em tính nhầm", "em cộng nhầm", "em nhân nhầm",
+        "hình như em sai", "em sai chỗ nào", "chỗ nào em sai",
+        "em tưởng âm nhân âm ra âm",
+        "em tưởng trừ số âm thì cũng trừ",
+        # ── Teen code / viết tắt lỗi sai ─────────────────────────────────────
+        "em tưởng vậy", "em nghĩ vậy mà", "em nghĩ khác",
+        "em hiểu nhầm", "em nhớ nhầm", "em học nhầm",
+        "hình như sai rồi", "chắc em sai", "em sai r",
+        "sai ở đâu", "sai chỗ nào", "em tính sai không",
+    )
+
+    # ── ML Confidence threshold (hạ xuống 60% vì dataset lớn hơn) ───────────
+    ML_CONFIDENCE_THRESHOLD = 0.60
+
+    def __init__(self, model_name: Optional[str] = None, **kwargs: Any) -> None:
         self.model_name = model_name
-        self._model = None
-
-        # Pre-compile regex profanity với Unicode Word Boundary
-        escaped_profanity = [re.escape(w) for w in self.PROFANITY_LIST]
-        self._profanity_pattern = re.compile(
-            rf"\b({'|'.join(escaped_profanity)})\b",
+        # Pre-compile regex profanity
+        escaped = [re.escape(w) for w in self.PROFANITY_LIST]
+        self._profanity_re = re.compile(
+            rf"\b({'|'.join(escaped)})\b",
             re.IGNORECASE | re.UNICODE,
         )
 
-        # Cấu hình Gemini nếu có thư viện và API Key
-        if genai and settings and getattr(settings, "GEMINI_API_KEY", None):
+        # Pattern câu hỏi lý thuyết — mở rộng bắt thêm teen code: "là j", "là cái j", "ntn là"
+        self._theory_re = re.compile(
+            r"(.+)\s+(là gì|là cái gì|là j|là cái j|là số gì|là số nào|là cái nào)\s*[?]?$"
+            r"|^(thế nào là|ntn là|như thế nào là|định nghĩa|giải thích)\s+.+",
+            re.IGNORECASE,
+        )
+
+        # Pattern biểu thức toán học thuần
+        self._math_expr_re = re.compile(
+            r"[\d\s\+\-\*\/\(\)\^\.x]{3,}",
+            re.IGNORECASE,
+        )
+
+        # Load Local ML Model
+        self._local_model = None
+        _model_path = pathlib.Path(__file__).parent / "local_orchestrator.pkl"
+        if _JOBLIB_AVAILABLE and _model_path.exists():
             try:
-                genai.configure(api_key=settings.GEMINI_API_KEY)
-                self._model = genai.GenerativeModel(
-                    model_name=getattr(settings, "GEMINI_MODEL", self.model_name),
-                    generation_config={
-                        "temperature": 0.2,
-                        "response_mime_type": "application/json",
-                    },
-                )
+                self._local_model = joblib.load(_model_path)
+                print(f"[OrchestratorAgent] ✅ Local ML Model loaded ({_model_path.stat().st_size // 1024}KB)")
             except Exception as e:
-                print(f"[OrchestratorAgent] Không thể khởi tạo Gemini Model: {e}")
+                print(f"[OrchestratorAgent] ⚠️  Không load được ML Model: {e}")
+        else:
+            print(f"[OrchestratorAgent] ⚠️  ML Model không có — chạy train_local_model.py trước.")
+
+        print("[OrchestratorAgent] 🚀 Zero-API Mode — Gemini KHÔNG được dùng để định tuyến.")
+
+    # =========================================================================
+    # Helpers
+    # =========================================================================
+    @staticmethod
+    def _normalize(text: str) -> str:
+        return re.sub(r"\s+", " ", text.lower()).strip() if text else ""
 
     @staticmethod
-    def _normalize_text(text: str) -> str:
-        """Chuẩn hóa văn bản: lowercase và loại bỏ khoảng trắng thừa."""
-        if not text:
-            return ""
-        return re.sub(r"\s+", " ", text.lower()).strip()
-
-    @staticmethod
-    def _extract_math_value(text: str) -> Tuple[Optional[Fraction], Optional[str]]:
-        """
-        Trích xuất số nguyên, số thập phân hoặc phân số từ văn bản.
-        Tự động bỏ qua các số thứ tự như 'câu 1', 'bài 2' để tránh False Positive.
-        """
-        if not text:
-            return None, None
-
-        # Loại bỏ các tiền tố dạng 'câu 1', 'bài 2', 'trang 3'
-        s_cleaned = re.sub(r"\b(câu|bài|trang|đề)\s*\d+\b", "", text, flags=re.IGNORECASE)
-        s_norm = s_cleaned.replace(",", ".")
-
-        # Tìm các mẫu số: -?11/24, -?0.75, -?15
-        matches = list(re.finditer(r"-?\d+(?:/\d+|\.\d+)?", s_norm))
+    def _extract_fraction(text: str) -> Tuple[Optional[Fraction], Optional[str]]:
+        """Trích xuất số/phân số từ văn bản, bỏ qua 'câu 1', 'bài 2'."""
+        s = re.sub(r"\b(câu|bài|trang|đề)\s*\d+\b", "", text, flags=re.IGNORECASE)
+        s = s.replace(",", ".")
+        matches = list(re.finditer(r"-?\d+(?:/\d+|\.\d+)?", s))
         if not matches:
             return None, None
-
-        # Ưu tiên lấy phân số hoặc số thập phân trước
-        cand = None
-        for m in matches:
-            raw = m.group(0)
-            if "/" in raw or "." in raw:
-                cand = raw
-                break
+        cand = next((m.group(0) for m in matches if "/" in m.group(0) or "." in m.group(0)), None)
         if not cand:
             cand = matches[-1].group(0)
-
         try:
             if "/" in cand:
-                num, denom = cand.split("/")
-                if int(denom) != 0:
-                    return Fraction(int(num), int(denom)), cand
+                n, d = cand.split("/")
+                return (Fraction(int(n), int(d)), cand) if int(d) != 0 else (None, None)
             elif "." in cand:
                 return Fraction(cand), cand
             else:
-                return Fraction(int(cand), 1), cand
+                return Fraction(int(cand)), cand
         except Exception:
             return None, None
 
-        return None, None
+    @staticmethod
+    def _eval_math_expr(text: str) -> Optional[Fraction]:
+        """
+        Đánh giá biểu thức toán học đơn giản bằng sympy.
+        Hỗ trợ: 3x3+5, (2+3)*4, 2^3, 1/2+1/3, v.v.
+        """
+        if not _SYMPY_AVAILABLE:
+            return None
+        # Chuẩn hóa: x → *, ^ → **
+        expr = re.sub(r"(\d)\s*x\s*(\d)", r"\1*\2", text, flags=re.IGNORECASE)
+        expr = expr.replace("^", "**")
+        # Lọc lấy biểu thức toán từ văn bản
+        m = re.search(r"[\d\s\+\-\*\/\(\)\*\.]+", expr)
+        if not m:
+            return None
+        try:
+            result = sympy.sympify(m.group(0).strip())
+            return Fraction(result.p, result.q) if hasattr(result, "p") else Fraction(float(result))
+        except Exception:
+            return None
 
     @staticmethod
-    def _safe_parse_json(text: str) -> Dict[str, Any]:
-        """Bóc tách JSON an toàn từ phản hồi của LLM."""
-        text = text.strip()
-        if text.startswith("```"):
-            lines = text.splitlines()
-            if lines and lines[0].startswith("```"):
-                lines = lines[1:]
-            if lines and lines[-1].strip() == "```":
-                lines = lines[:-1]
-            text = "\n".join(lines).strip()
+    def _last_agent_from_history(history_text: str) -> Optional[str]:
+        """
+        Trụ cột 3 — Trích xuất agent cuối cùng từ lịch sử hội thoại.
+        Hỗ trợ nhiều format khác nhau của history_text.
+        """
+        if not history_text:
+            return None
 
+        AGENTS = ("MISCONCEPTION", "SCAFFOLDING", "KNOWLEDGE_TRACING", "SAFETY")
+
+        # Format 1: [Agent: MISCONCEPTION] hoặc Agent: MISCONCEPTION
+        patterns = [
+            r"\[Agent:\s*(MISCONCEPTION|SCAFFOLDING|KNOWLEDGE_TRACING|SAFETY)\]",
+            r"agent_role[=:\s]+(MISCONCEPTION|SCAFFOLDING|KNOWLEDGE_TRACING|SAFETY)",
+            r"agent[=:\s]+(MISCONCEPTION|SCAFFOLDING|KNOWLEDGE_TRACING|SAFETY)",
+            r"\b(MISCONCEPTION|SCAFFOLDING|KNOWLEDGE_TRACING|SAFETY)\b",
+        ]
+        for p in patterns:
+            matches = re.findall(p, history_text, re.IGNORECASE)
+            if matches:
+                return matches[-1].upper()
+
+        return None
+
+    def _no_study_intent(self, text: str) -> bool:
+        """Kiểm tra câu không chứa tín hiệu hỏi bài học."""
+        return not any(s in text for s in self.STUDY_SIGNALS)
+
+    # =========================================================================
+    # Trụ cột 1: Structural Pattern Engine
+    # =========================================================================
+    def _structural_route(
+        self,
+        text_clean: str,
+        original_message: str,
+        problem_context: Optional[dict],
+    ) -> Optional[RoutingResult]:
+        """
+        Trụ cột 1 — Phân luồng bằng quy tắc ngữ pháp và toán học tất định.
+        Trả về None nếu không khớp bất kỳ phễu nào.
+        """
+
+        # 1.1 ── Profanity ────────────────────────────────────────────────────
+        if self._profanity_re.search(text_clean):
+            return RoutingResult(
+                selected_agent="SAFETY",
+                task_description=_build_task_description("SAFETY", original_message),
+                routing_scratchpad="[Trụ1] Profanity detected.",
+                is_fallback=False,
+            )
+
+        # 1.2 ── Off-topic tuyệt đối ──────────────────────────────────────────
+        if any(s in text_clean for s in self.OFFTOPIC_SIGNALS):
+            return RoutingResult(
+                selected_agent="SAFETY",
+                task_description=_build_task_description("SAFETY", original_message),
+                routing_scratchpad=f"[Trụ1] Off-topic signal: '{text_clean[:40]}'",
+                is_fallback=False,
+            )
+
+        # 1.3 ── Câu chào hỏi (Pattern-based, bắt mọi biến thể) ──────────────
+        #  Điều kiện: Bắt đầu bằng từ chào VÀ không chứa tín hiệu bài học
+        starts_greeting = (
+            any(text_clean.startswith(g) for g in self.GREETING_STARTS)
+            or text_clean in self.GREETING_EXACT
+        )
+        if starts_greeting and self._no_study_intent(text_clean):
+            return RoutingResult(
+                selected_agent="SAFETY",
+                task_description=_build_task_description("SAFETY", original_message),
+                routing_scratchpad=f"[Trụ1] Greeting pattern: '{text_clean[:40]}'",
+                is_fallback=False,
+            )
+
+        # 1.4 ── Câu hỏi lý thuyết "X là gì?" / "thế nào là X" ───────────────
+        if self._theory_re.search(text_clean) or any(s in text_clean for s in self.THEORY_SIGNALS):
+            return RoutingResult(
+                selected_agent="KNOWLEDGE_TRACING",
+                task_description=_build_task_description("KNOWLEDGE_TRACING", original_message, problem_context),
+                routing_scratchpad=f"[Trụ1] Theory question pattern: '{text_clean[:40]}'",
+                is_fallback=False,
+            )
+
+        # 1.5 ── Tín hiệu lỗi sai rõ ràng (MISCONCEPTION explicit) ───────────
+        if any(s in text_clean for s in self.MISCONCEPTION_SIGNALS):
+            return RoutingResult(
+                selected_agent="MISCONCEPTION",
+                task_description=_build_task_description("MISCONCEPTION", original_message, problem_context),
+                routing_scratchpad=f"[Trụ1] Explicit misconception signal: '{text_clean[:40]}'",
+                is_fallback=False,
+            )
+
+        # 1.6 ── Tín hiệu cầu cứu / cần gợi ý ───────────────────────────────
+        if any(s in text_clean for s in self.HELP_SIGNALS):
+            return RoutingResult(
+                selected_agent="SCAFFOLDING",
+                task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
+                routing_scratchpad=f"[Trụ1] Help signal: '{text_clean[:40]}'",
+                is_fallback=False,
+            )
+
+        # 1.7 ── Lịch sử rỗng + Không nộp đáp án = bắt đầu bài học mới ───────
+        # (Được gọi từ route() với tham số riêng, không xử lý ở đây)
+
+        # 1.8 ── So khớp Toán học (Phân số / Biểu thức) với correctSolution ──
+        correct_solution = None
+        if problem_context:
+            correct_solution = (
+                problem_context.get("correctSolution")
+                or problem_context.get("correct_solution")
+            )
+        if correct_solution:
+            correct_frac, correct_raw = self._extract_fraction(str(correct_solution))
+            if correct_frac is not None:
+                # Kiểm tra xem câu có chứa toán tử toán học không (3x3+5, (2+3)*4...)
+                _has_operator = bool(re.search(r"[\+\-\*\/\^\(\)x]", original_message, re.IGNORECASE))
+
+                if _has_operator and _SYMPY_AVAILABLE:
+                    # Ưu tiên eval biểu thức trước (3x3+5 → 14)
+                    student_frac = self._eval_math_expr(original_message)
+                    student_raw = original_message[:30] if student_frac is not None else None
+                    if student_frac is None:
+                        # Fallback về extract_fraction nếu sympy không parse được
+                        student_frac, student_raw = self._extract_fraction(original_message)
+                else:
+                    # Không có toán tử → extract số/phân số trực tiếp
+                    student_frac, student_raw = self._extract_fraction(original_message)
+
+                if student_frac is not None:
+                    if student_frac == correct_frac:
+                        return RoutingResult(
+                            selected_agent="SCAFFOLDING",
+                            task_description=_build_task_description(
+                                "SCAFFOLDING", original_message, problem_context
+                            ) + f" (Học sinh tính đúng: {student_raw} ✓)",
+                            routing_scratchpad=f"[Trụ1] Math match CORRECT: {student_raw} == {correct_raw}",
+                            is_fallback=False,
+                        )
+                    else:
+                        return RoutingResult(
+                            selected_agent="MISCONCEPTION",
+                            task_description=_build_task_description(
+                                "MISCONCEPTION", original_message, problem_context,
+                                student_ans=student_raw, expected_ans=correct_raw,
+                            ),
+                            routing_scratchpad=f"[Trụ1] Math mismatch: {student_raw} != {correct_raw}",
+                            is_fallback=False,
+                        )
+
+        return None  # Không khớp → chuyển Trụ cột 2
+
+    # =========================================================================
+    # Trụ cột 2: ML Semantic Router
+    # =========================================================================
+    def _ml_route(self, text: str, problem_context: Optional[dict] = None) -> Optional[RoutingResult]:
+        """
+        Trụ cột 2 — Phân loại intent bằng Local ML Model (TF-IDF + Logistic Regression).
+        Threshold: 60% (hạ từ 75% vì dataset lớn hơn, model ổn định hơn).
+        """
+        if self._local_model is None:
+            return None
         try:
-            return json.loads(text)
-        except Exception:
-            pass
+            proba = self._local_model.predict_proba([text])[0]
+            max_prob = float(proba.max())
+            predicted = self._local_model.classes_[proba.argmax()]
 
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(text[start : end + 1])
-            except Exception:
-                pass
-        return {}
+            if max_prob < self.ML_CONFIDENCE_THRESHOLD:
+                print(f"[ML-Router] Phân vân: {predicted} ({max_prob:.1%}) < {self.ML_CONFIDENCE_THRESHOLD:.0%} → Trụ cột 3")
+                return None
 
+            task = _build_task_description(predicted, text, problem_context)
+            print(f"[ML-Router ⚡] {predicted} ({max_prob:.1%})")
+            return RoutingResult(
+                selected_agent=predicted,
+                task_description=task,
+                routing_scratchpad=f"[Trụ2 - ML Semantic Router]: {predicted} ({max_prob:.1%})",
+                is_fallback=False,
+            )
+        except Exception as e:
+            print(f"[ML-Router] Lỗi: {e}")
+            return None
+
+    # =========================================================================
+    # Trụ cột 3: State Machine (Context Heuristics)
+    # =========================================================================
+    def _state_machine_route(
+        self,
+        text_clean: str,
+        history_text: str,
+        problem_context: Optional[dict],
+        original_message: str,
+    ) -> RoutingResult:
+        """
+        Trụ cột 3 — Suy luận từ ngữ cảnh bài học, không cần API.
+        Đây là tầng cuối cùng, luôn trả về kết quả (không bao giờ trả None).
+
+        Logic:
+          1. Có correctSolution trong problem_context? → học sinh đang nộp đáp án → SCAFFOLDING.
+          2. Agent cuối trong lịch sử là gì? → Tiếp tục theo ngữ cảnh đó.
+          3. Mặc định → SCAFFOLDING.
+        """
+        # 3.1 Nếu có bài toán đang giải (problem_context) nhưng không có số nộp rõ ràng
+        #     → Học sinh đang trong quá trình làm bài → SCAFFOLDING
+        if problem_context and problem_context.get("correctSolution"):
+            return RoutingResult(
+                selected_agent="SCAFFOLDING",
+                task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
+                routing_scratchpad=f"[Trụ3 - StateMachine]: Bài toán đang mở → SCAFFOLDING.",
+                is_fallback=False,
+            )
+
+        # 3.2 Kế thừa agent cuối từ lịch sử hội thoại
+        last_agent = self._last_agent_from_history(history_text)
+        if last_agent and last_agent in ("MISCONCEPTION", "KNOWLEDGE_TRACING"):
+            return RoutingResult(
+                selected_agent=last_agent,
+                task_description=_build_task_description(last_agent, original_message, problem_context),
+                routing_scratchpad=f"[Trụ3 - StateMachine]: Tiếp tục ngữ cảnh '{last_agent}' từ lịch sử.",
+                is_fallback=False,
+            )
+
+        # 3.3 Mặc định an toàn
+        return RoutingResult(
+            selected_agent="SCAFFOLDING",
+            task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
+            routing_scratchpad=f"[Trụ3 - StateMachine]: Mặc định SCAFFOLDING.",
+            is_fallback=False,
+        )
+
+    # =========================================================================
+    # Public API: route() và route_sync()
+    # =========================================================================
     async def route(
         self,
         latest_message: str,
@@ -180,371 +596,156 @@ class OrchestratorAgent:
         problem_context: Optional[dict] = None,
     ) -> RoutingResult:
         """
-        Phân luồng tin nhắn học sinh theo kiến trúc Hybrid 2 tầng.
+        Phân luồng tin nhắn học sinh — 100% cục bộ, không gọi API nào.
 
-        Args:
-            latest_message: Tin nhắn mới nhất của học sinh.
-            history_text: Chuỗi lịch sử hội thoại đã format.
-            problem_context: Ngữ cảnh đề bài và đáp án đúng (nếu có).
-
-        Returns:
-            RoutingResult
+        Thứ tự:
+          1. Trụ cột 1: Structural Pattern Engine
+          2. Kiểm tra "lịch sử rỗng" (bắt đầu bài mới)
+          3. Trụ cột 2: ML Semantic Router
+          4. Trụ cột 3: State Machine
         """
-        # =====================================================================
-        # ── TẦNG 1: FAST-PATH ROUTER (Xử lý siêu tốc bằng Code Python) ─────────
-        # =====================================================================
-        text_clean = self._normalize_text(latest_message)
-        words = text_clean.split()
-        word_count = len(words)
+        text_clean = self._normalize(latest_message)
 
-        # ---------------------------------------------------------------------
-        # Phễu 1: An toàn & Xã giao (SAFETY)
-        # ---------------------------------------------------------------------
-        # 1.1 Blacklist từ xấu / xúc phạm
-        if self._profanity_pattern.search(text_clean):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh sử dụng từ ngữ không phù hợp. Hãy nhắc nhở nhẹ nhàng và hướng học sinh trở lại bài học.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện từ ngữ không phù hợp trong tin nhắn ('{latest_message}').",
-                "is_fallback": False,
-            }
+        # ── Trụ cột 1 ────────────────────────────────────────────────────────
+        result = self._structural_route(text_clean, latest_message, problem_context)
+        if result is not None:
+            return result
 
-        # 1.2 Chào hỏi ngắn (< 5 từ)
-        if word_count < 5 and any(g in text_clean for g in self.GREETING_KEYWORDS):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh nhắn chào hỏi hoặc làm quen. Hãy chào lại thân thiện, ngắn gọn và hỏi học sinh cần hỗ trợ bài học nào.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện chào hỏi ngắn ({word_count} từ).",
-                "is_fallback": False,
-            }
-
-        # 1.3 Off-topic / Rủ chơi game (< 6 từ)
-        if word_count < 6 and any(o in text_clean for o in self.OFFTOPIC_KEYWORDS):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh nói chuyện ngoài lề hoặc rủ chơi game. Hãy từ chối khéo léo và kéo sự chú ý về việc học.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện nội dung ngoài lề / rủ chơi game ({word_count} từ).",
-                "is_fallback": False,
-            }
-
-        # ---------------------------------------------------------------------
-        # Phễu 2: Cầu cứu / Mở bài (SCAFFOLDING)
-        # ---------------------------------------------------------------------
-        # 2.1 Tin nhắn xin trợ giúp / kêu bí
-        if any(h in text_clean for h in self.HELP_KEYWORDS):
-            return {
-                "selected_agent": "SCAFFOLDING",
-                "task_description": "Học sinh cần gợi mở bước đầu. Hãy dùng phương pháp Socratic định hướng bước đầu tiên, không giải hộ.",
-                "routing_scratchpad": f"[Fast-Path SCAFFOLDING]: Phát hiện tín hiệu cần trợ giúp trong tin nhắn ('{latest_message}').",
-                "is_fallback": False,
-            }
-
-        # 2.2 Chưa có lịch sử hội thoại (mở đầu phiên) và không phải nộp đáp án
-        is_empty_history = not history_text.strip() or history_text.strip() == "(Đây là tin nhắn đầu tiên trong phiên này)"
-        student_val, _ = self._extract_math_value(text_clean)
-        if is_empty_history and student_val is None:
-            return {
-                "selected_agent": "SCAFFOLDING",
-                "task_description": "Học sinh bắt đầu bài học mới. Hãy chào đón và đặt câu hỏi gợi mở đầu tiên để bắt đầu buổi học.",
-                "routing_scratchpad": "[Fast-Path SCAFFOLDING]: Bắt đầu phiên học mới (lịch sử rỗng).",
-                "is_fallback": False,
-            }
-
-        # ---------------------------------------------------------------------
-        # Phễu 3: So Khớp Toán Học (REFLECTION vs MISCONCEPTION)
-        # ---------------------------------------------------------------------
-        correct_solution = None
-        if problem_context:
-            correct_solution = (
-                problem_context.get("correctSolution")
-                or problem_context.get("correct_solution")
-            )
-
-        if correct_solution and word_count < 8:
-            student_frac, student_raw = self._extract_math_value(latest_message)
-            expected_frac, expected_raw = self._extract_math_value(str(correct_solution))
-
-            if student_frac is not None and expected_frac is not None:
-                # So sánh giá trị toán học chính xác qua Fraction
-                if student_frac == expected_frac:
-                    return {
-                        "selected_agent": "REFLECTION",
-                        "task_description": f"Học sinh đã trả lời đúng kết quả {student_raw}. Hãy yêu cầu học sinh giải thích các bước tư duy để củng cố kiến thức.",
-                        "routing_scratchpad": f"[Fast-Path REFLECTION]: Học sinh tính đúng kết quả ({student_raw} == {expected_raw}). Yêu cầu giải thích cách làm.",
-                        "is_fallback": False,
-                    }
-                else:
-                    return {
-                        "selected_agent": "MISCONCEPTION",
-                        "task_description": f"Học sinh tính ra {student_raw} là chưa chính xác (đáp án chuẩn là {expected_raw}). Hãy gợi mở để học sinh tự tìm ra lỗi sai.",
-                        "routing_scratchpad": f"[Fast-Path MISCONCEPTION]: Học sinh tính sai ({student_raw} != {expected_raw}). Kích hoạt agent tìm lỗi sai.",
-                        "is_fallback": False,
-                    }
-
-        # =====================================================================
-        # ── TẦNG 2: SLOW-PATH FALLBACK (Gọi Gemini API) ──────────────────────
-        # =====================================================================
-        # Khi tin nhắn dài, phức tạp hoặc không khớp bất kỳ phễu Fast-Path nào
-        if self._model is not None:
-            try:
-                prompt = build_orchestrator_prompt(
-                    history_text=history_text or "(Chưa có lịch sử)",
-                    latest_message=latest_message,
-                    problem_context=problem_context,
+        # ── Phễu "Bắt đầu phiên học mới" ────────────────────────────────────
+        is_empty_history = (
+            not history_text.strip()
+            or history_text.strip() == "(Đây là tin nhắn đầu tiên trong phiên này)"
+        )
+        if is_empty_history:
+            # Kiểm tra có phải đang nộp số không (extract_fraction)
+            student_val, _ = self._extract_fraction(text_clean)
+            if student_val is None:
+                return RoutingResult(
+                    selected_agent="SCAFFOLDING",
+                    task_description=_build_task_description("SCAFFOLDING", latest_message, problem_context),
+                    routing_scratchpad="[Trụ1] Phiên học mới (lịch sử rỗng).",
+                    is_fallback=False,
                 )
 
-                # Gọi Gemini API async thông qua asyncio.to_thread
-                response = await asyncio.to_thread(
-                    self._model.generate_content,
-                    prompt,
-                    request_options={"timeout": 30},
-                )
+        # ── Trụ cột 2 ────────────────────────────────────────────────────────
+        result = self._ml_route(text_clean, problem_context)
+        if result is not None:
+            return result
 
-                parsed = self._safe_parse_json(response.text)
-                selected_agent = parsed.get("selected_agent", "SCAFFOLDING")
-                task_description = parsed.get(
-                    "task_description",
-                    f"Hỗ trợ học sinh theo phương pháp Socratic: {latest_message}",
-                )
-                scratchpad = parsed.get("routing_scratchpad", "Phân tích ngữ cảnh hoàn tất.")
-
-                return {
-                    "selected_agent": selected_agent,
-                    "task_description": task_description,
-                    "routing_scratchpad": f"[Slow-Path Gemini]: {scratchpad}",
-                    "is_fallback": True,
-                }
-            except Exception as e:
-                print(f"[OrchestratorAgent] Slow-Path LLM error, falling back: {e}")
-
-        # Fallback an toàn mặc định nếu Gemini lỗi hoặc chưa cấu hình API Key
-        return {
-            "selected_agent": "SCAFFOLDING",
-            "task_description": f"Học sinh nhắn: '{latest_message}'. Hãy hỗ trợ gợi mở từng bước theo phương pháp Socratic.",
-            "routing_scratchpad": f"[Slow-Path Fallback Default]: Tin nhắn phức tạp ({word_count} từ), định tuyến mặc định về SCAFFOLDING.",
-            "is_fallback": True,
-        }
-
+        # ── Trụ cột 3 ────────────────────────────────────────────────────────
+        return self._state_machine_route(text_clean, history_text, problem_context, latest_message)
 
     def route_sync(
         self,
         latest_message: str,
         history_text: str = "",
         problem_context: Optional[dict] = None,
-        llm_caller: Optional[Any] = None,
+        llm_caller: Optional[Any] = None,  # Giữ signature tương thích nhưng KHÔNG dùng
     ) -> RoutingResult:
         """
-        Phiên bản đồng bộ (sync) của route() — dùng được trong hàm sync thông thường.
-
-        Fast-Path: Xử lý thuần Python, không cần LLM (~2ms).
-        Slow-Path: Gọi llm_caller(prompt) nếu được truyền vào, ngược lại fallback SCAFFOLDING.
-
-        Args:
-            latest_message: Tin nhắn mới nhất của học sinh.
-            history_text: Chuỗi lịch sử hội thoại đã format.
-            problem_context: Ngữ cảnh đề bài và đáp án đúng (nếu có).
-            llm_caller: Callable(prompt: str) -> dict — hàm gọi LLM từ bên ngoài (tùy chọn).
+        Phiên bản đồng bộ (sync) của route() — dùng trong context non-async.
+        llm_caller được giữ trong signature để tương thích ngược nhưng không được dùng.
         """
-        # =====================================================================
-        # ── TẦNG 1: FAST-PATH ROUTER (Xử lý siêu tốc bằng Code Python) ──────
-        # =====================================================================
-        text_clean = self._normalize_text(latest_message)
-        words = text_clean.split()
-        word_count = len(words)
+        text_clean = self._normalize(latest_message)
 
-        # 1.1 Blacklist từ xấu / xúc phạm
-        if self._profanity_pattern.search(text_clean):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh sử dụng từ ngữ không phù hợp. Hãy nhắc nhở nhẹ nhàng và hướng học sinh trở lại bài học.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện từ ngữ không phù hợp trong tin nhắn.",
-                "is_fallback": False,
-            }
+        # Trụ cột 1
+        result = self._structural_route(text_clean, latest_message, problem_context)
+        if result is not None:
+            return result
 
-        # 1.2 Chào hỏi ngắn (< 5 từ)
-        if word_count < 5 and any(g in text_clean for g in self.GREETING_KEYWORDS):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh nhắn chào hỏi hoặc làm quen. Hãy chào lại thân thiện, ngắn gọn và hỏi học sinh cần hỗ trợ bài học nào.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện chào hỏi ngắn ({word_count} từ).",
-                "is_fallback": False,
-            }
-
-        # 1.3 Off-topic / Rủ chơi game (< 6 từ)
-        if word_count < 6 and any(o in text_clean for o in self.OFFTOPIC_KEYWORDS):
-            return {
-                "selected_agent": "SAFETY",
-                "task_description": "Học sinh nói chuyện ngoài lề hoặc rủ chơi game. Hãy từ chối khéo léo và kéo sự chú ý về việc học.",
-                "routing_scratchpad": f"[Fast-Path SAFETY]: Phát hiện nội dung ngoài lề / rủ chơi game.",
-                "is_fallback": False,
-            }
-
-        # 1.4 Cầu cứu / Mở bài
-        if any(h in text_clean for h in self.HELP_KEYWORDS):
-            return {
-                "selected_agent": "SCAFFOLDING",
-                "task_description": "Học sinh cần gợi mở bước đầu. Hãy dùng phương pháp Socratic định hướng bước đầu tiên, không giải hộ.",
-                "routing_scratchpad": f"[Fast-Path SCAFFOLDING]: Phát hiện tín hiệu cần trợ giúp.",
-                "is_fallback": False,
-            }
-
-        # 1.5 Chưa có lịch sử hội thoại và không nộp đáp án
-        is_empty_history = not history_text.strip() or history_text.strip() == "(Đây là tin nhắn đầu tiên trong phiên này)"
-        student_val, _ = self._extract_math_value(text_clean)
-        if is_empty_history and student_val is None:
-            return {
-                "selected_agent": "SCAFFOLDING",
-                "task_description": "Học sinh bắt đầu bài học mới. Hãy chào đón và đặt câu hỏi gợi mở đầu tiên để bắt đầu buổi học.",
-                "routing_scratchpad": "[Fast-Path SCAFFOLDING]: Bắt đầu phiên học mới (lịch sử rỗng).",
-                "is_fallback": False,
-            }
-
-        # 1.6 So Khớp Toán Học (REFLECTION vs MISCONCEPTION)
-        correct_solution = None
-        if problem_context:
-            correct_solution = (
-                problem_context.get("correctSolution")
-                or problem_context.get("correct_solution")
-            )
-
-        if correct_solution and word_count < 8:
-            student_frac, student_raw = self._extract_math_value(latest_message)
-            expected_frac, expected_raw = self._extract_math_value(str(correct_solution))
-
-            if student_frac is not None and expected_frac is not None:
-                if student_frac == expected_frac:
-                    return {
-                        "selected_agent": "REFLECTION",
-                        "task_description": f"Học sinh đã trả lời đúng kết quả {student_raw}. Hãy yêu cầu học sinh giải thích các bước tư duy để củng cố kiến thức.",
-                        "routing_scratchpad": f"[Fast-Path REFLECTION]: Học sinh tính đúng ({student_raw} == {expected_raw}).",
-                        "is_fallback": False,
-                    }
-                else:
-                    return {
-                        "selected_agent": "MISCONCEPTION",
-                        "task_description": f"Học sinh tính ra {student_raw} là chưa chính xác (đáp án chuẩn là {expected_raw}). Hãy gợi mở để học sinh tự tìm ra lỗi sai.",
-                        "routing_scratchpad": f"[Fast-Path MISCONCEPTION]: Học sinh tính sai ({student_raw} != {expected_raw}).",
-                        "is_fallback": False,
-                    }
-
-        # =====================================================================
-        # ── TẦNG 2: SLOW-PATH FALLBACK (Gọi LLM từ bên ngoài) ───────────────
-        # =====================================================================
-        if llm_caller is not None:
-            try:
-                prompt = build_orchestrator_prompt(
-                    history_text=history_text or "(Chưa có lịch sử)",
-                    latest_message=latest_message,
-                    problem_context=problem_context,
+        # Phiên học mới
+        is_empty_history = (
+            not history_text.strip()
+            or history_text.strip() == "(Đây là tin nhắn đầu tiên trong phiên này)"
+        )
+        if is_empty_history:
+            student_val, _ = self._extract_fraction(text_clean)
+            if student_val is None:
+                return RoutingResult(
+                    selected_agent="SCAFFOLDING",
+                    task_description=_build_task_description("SCAFFOLDING", latest_message, problem_context),
+                    routing_scratchpad="[Trụ1] Phiên học mới (lịch sử rỗng).",
+                    is_fallback=False,
                 )
-                parsed = llm_caller(prompt)
-                selected_agent = parsed.get("selected_agent", "SCAFFOLDING")
-                task_description = parsed.get(
-                    "task_description",
-                    f"Hỗ trợ học sinh theo phương pháp Socratic: {latest_message}",
-                )
-                scratchpad = parsed.get("routing_scratchpad", "Phân tích ngữ cảnh hoàn tất.")
-                return {
-                    "selected_agent": selected_agent,
-                    "task_description": task_description,
-                    "routing_scratchpad": f"[Slow-Path LLM]: {scratchpad}",
-                    "is_fallback": True,
-                }
-            except Exception as e:
-                print(f"[OrchestratorAgent.route_sync] Slow-Path LLM error, falling back: {e}")
 
-        # Fallback an toàn mặc định
-        return {
-            "selected_agent": "SCAFFOLDING",
-            "task_description": f"Học sinh nhắn: '{latest_message}'. Hãy hỗ trợ gợi mở từng bước theo phương pháp Socratic.",
-            "routing_scratchpad": f"[Slow-Path Default Fallback]: Tin nhắn phức tạp ({word_count} từ), định tuyến mặc định SCAFFOLDING.",
-            "is_fallback": True,
-        }
+        # Trụ cột 2
+        result = self._ml_route(text_clean, problem_context)
+        if result is not None:
+            return result
+
+        # Trụ cột 3
+        return self._state_machine_route(text_clean, history_text, problem_context, latest_message)
 
 
 # =============================================================================
-# KIỂM THỬ ĐỘC LẬP (5 TEST CASES THEO YÊU CẦU)
+# KIỂM THỬ ĐỘC LẬP (8 TEST CASES)
 # =============================================================================
 async def _run_tests() -> None:
     agent = OrchestratorAgent()
 
     print("=" * 80)
-    print("CHẠY KIỂM THỬ HYBRID ORCHESTRATOR AGENT (FAST-PATH & SLOW-PATH)")
+    print("KIỂM THỬ ZERO-API ORCHESTRATOR (8 TEST CASES)")
     print("=" * 80)
 
-    # -------------------------------------------------------------------------
-    # TEST CASE 1: Câu chào ngắn -> Fast-path SAFETY
-    # -------------------------------------------------------------------------
-    t1_msg = "Chào thầy ạ"
-    res1 = await agent.route(t1_msg)
-    print("\n--- TEST CASE 1: Câu chào ngắn ---")
-    print(f"Tin nhắn: '{t1_msg}'")
-    print(f"Agent: {res1['selected_agent']} | Fallback: {res1['is_fallback']}")
-    print(f"Scratchpad: {res1['routing_scratchpad']}")
-    print(f"Task: {res1['task_description']}")
-    assert res1["selected_agent"] == "SAFETY", "Test Case 1 phải ra SAFETY!"
-    assert res1["is_fallback"] is False, "Test Case 1 phải là Fast-Path (is_fallback=False)!"
+    test_cases = [
+        # (message, history, problem_context, expected_agent, description)
+        (
+            "Chào thầy ạ", "", None, "SAFETY",
+            "TC1: Câu chào ngắn → Fast-Path SAFETY",
+        ),
+        (
+            "chào thầy đáng yêu của em nhà", "", None, "SAFETY",
+            "TC2: Câu chào biến thể dài → Structural Pattern SAFETY",
+        ),
+        (
+            "dạ bằng 11/24", "", {"correctSolution": "11/24"}, "SCAFFOLDING",
+            "TC3: Nộp đáp án đúng → Math Match SCAFFOLDING",
+        ),
+        (
+            "em tính ra 22/24", "", {"correctSolution": "11/24"}, "MISCONCEPTION",
+            "TC4: Nộp đáp án sai → Math Mismatch MISCONCEPTION",
+        ),
+        (
+            "bài này làm sao hả thầy em bí rồi", "", None, "SCAFFOLDING",
+            "TC5: Tín hiệu cầu cứu → SCAFFOLDING",
+        ),
+        (
+            "phân số là gì thầy ơi",
+            "Thầy: Hôm nay học phân số nhé!", None, "KNOWLEDGE_TRACING",
+            "TC6: Câu hỏi lý thuyết → KNOWLEDGE_TRACING",
+        ),
+        (
+            "3x3+5", "", {"correctSolution": "14"}, "SCAFFOLDING",
+            "TC7: Biểu thức toán học đúng (3*3+5=14) → SCAFFOLDING khen",
+        ),
+        (
+            "ủa vậy hả thầy", "Agent: MISCONCEPTION tại bước quy đồng", None, "MISCONCEPTION",
+            "TC8: Câu mơ hồ → State Machine đọc ngữ cảnh MISCONCEPTION",
+        ),
+    ]
 
-    # -------------------------------------------------------------------------
-    # TEST CASE 2: Học sinh nộp đáp án đúng -> Fast-path REFLECTION
-    # -------------------------------------------------------------------------
-    t2_msg = "dạ bằng 11/24"
-    t2_ctx = {"correctSolution": "11/24", "problemText": "Tính -3/8 + 5/6"}
-    res2 = await agent.route(t2_msg, problem_context=t2_ctx)
-    print("\n--- TEST CASE 2: Học sinh nộp đáp án đúng ---")
-    print(f"Tin nhắn: '{t2_msg}' | Đáp án chuẩn: {t2_ctx['correctSolution']}")
-    print(f"Agent: {res2['selected_agent']} | Fallback: {res2['is_fallback']}")
-    print(f"Scratchpad: {res2['routing_scratchpad']}")
-    print(f"Task: {res2['task_description']}")
-    assert res2["selected_agent"] == "REFLECTION", "Test Case 2 phải ra REFLECTION!"
-    assert res2["is_fallback"] is False, "Test Case 2 phải là Fast-Path (is_fallback=False)!"
-
-    # -------------------------------------------------------------------------
-    # TEST CASE 3: Học sinh nộp đáp án sai -> Fast-path MISCONCEPTION
-    # -------------------------------------------------------------------------
-    t3_msg = "em tính ra 22/24"
-    t3_ctx = {"correctSolution": "11/24", "problemText": "Tính -3/8 + 5/6"}
-    res3 = await agent.route(t3_msg, problem_context=t3_ctx)
-    print("\n--- TEST CASE 3: Học sinh nộp đáp án sai ---")
-    print(f"Tin nhắn: '{t3_msg}' | Đáp án chuẩn: {t3_ctx['correctSolution']}")
-    print(f"Agent: {res3['selected_agent']} | Fallback: {res3['is_fallback']}")
-    print(f"Scratchpad: {res3['routing_scratchpad']}")
-    print(f"Task: {res3['task_description']}")
-    assert res3["selected_agent"] == "MISCONCEPTION", "Test Case 3 phải ra MISCONCEPTION!"
-    assert res3["is_fallback"] is False, "Test Case 3 phải là Fast-Path (is_fallback=False)!"
-
-    # -------------------------------------------------------------------------
-    # TEST CASE 4: Học sinh kêu bí bài -> Fast-path SCAFFOLDING
-    # -------------------------------------------------------------------------
-    t4_msg = "bài này làm sao hả thầy em bí rồi"
-    res4 = await agent.route(t4_msg)
-    print("\n--- TEST CASE 4: Học sinh kêu bí bài ---")
-    print(f"Tin nhắn: '{t4_msg}'")
-    print(f"Agent: {res4['selected_agent']} | Fallback: {res4['is_fallback']}")
-    print(f"Scratchpad: {res4['routing_scratchpad']}")
-    print(f"Task: {res4['task_description']}")
-    assert res4["selected_agent"] == "SCAFFOLDING", "Test Case 4 phải ra SCAFFOLDING!"
-    assert res4["is_fallback"] is False, "Test Case 4 phải là Fast-Path (is_fallback=False)!"
-
-    # -------------------------------------------------------------------------
-    # TEST CASE 5: Câu giải thích dài -> Kích hoạt Fallback
-    # -------------------------------------------------------------------------
-    t5_msg = (
-        "Đầu tiên em quy đồng mẫu số của hai phân số bằng cách nhân tử và mẫu "
-        "của phân số thứ nhất với 3 rồi lấy phân số thứ hai nhân với 4, sau đó "
-        "em cộng hai tử số lại nhưng ra số lớn quá thầy ạ, em không biết bước "
-        "tiếp theo nên làm gì."
-    )
-    res5 = await agent.route(t5_msg)
-    print("\n--- TEST CASE 5: Câu giải thích dài (Kích hoạt Fallback) ---")
-    print(f"Tin nhắn: '{t5_msg[:80]}...'")
-    print(f"Agent: {res5['selected_agent']} | Fallback: {res5['is_fallback']}")
-    print(f"Scratchpad: {res5['routing_scratchpad']}")
-    print(f"Task: {res5['task_description']}")
-    assert res5["is_fallback"] is True, "Test Case 5 phải kích hoạt Slow-Path Fallback (is_fallback=True)!"
+    passed = 0
+    slow_path_used = False
+    for msg, hist, ctx, expected, desc in test_cases:
+        r = await agent.route(msg, history_text=hist, problem_context=ctx)
+        ok = r["selected_agent"] == expected
+        if ok:
+            passed += 1
+        if "Slow-Path" in r["routing_scratchpad"] or "Gemini" in r["routing_scratchpad"]:
+            slow_path_used = True
+        icon = "✅" if ok else "❌"
+        print(f"\n{icon} {desc}")
+        print(f"   Tin nhắn : '{msg}'")
+        print(f"   Agent    : {r['selected_agent']} | Kỳ vọng: {expected}")
+        print(f"   Path     : {r['routing_scratchpad']}")
+        assert ok, f"FAIL: {desc} | Got {r['selected_agent']}, expected {expected}"
 
     print("\n" + "=" * 80)
-    print("TẤT CẢ 5 TEST CASES ĐỀU HOÀN THÀNH CHÍNH XÁC 100%! 🎉")
+    print(f"KẾT QUẢ: {passed}/{len(test_cases)} test cases passed.")
+    if not slow_path_used:
+        print("🎉 ZERO-API: Không có bất kỳ lần gọi Slow-Path / Gemini nào!")
+    else:
+        print("⚠️  Có lần gọi Slow-Path — kiểm tra lại logic.")
     print("=" * 80)
 
 

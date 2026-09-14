@@ -17,11 +17,11 @@ async function getStats() {
       prisma.learningContent.count({ where: { isPublished: true } }),
       prisma.chatSession.count(),
       prisma.chatSession.count({ where: { isCompleted: true } }),
-      prisma.chatMessage.count({ where: { status: { in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"] } } }),
+      prisma.chatMessage.count({ where: { status: { in: ["WRONG_FIRST_ATTEMPT"] } } }),
       prisma.chatSession.count({
         where: {
           AND: [
-            { messages: { some: { status: { in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"] } } } },
+            { messages: { some: { status: { in: ["WRONG_FIRST_ATTEMPT"] } } } },
             { messages: { some: { status: { in: ["HINT", "CORRECT"] } } } },
           ],
         },

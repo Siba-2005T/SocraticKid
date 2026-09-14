@@ -1,0 +1,541 @@
+text,label
+chào thầy ạ,SAFETY
+hi thầy,SAFETY
+hello thầy ơi,SAFETY
+thầy ơi em mới vào,SAFETY
+chào thầy em học lớp 6,SAFETY
+xin chào thầy ạ,SAFETY
+thầy mấy tuổi rồi,SAFETY
+thầy tên gì vậy,SAFETY
+thầy là ai vậy,SAFETY
+thầy có thích chơi game không,SAFETY
+chơi game không thầy,SAFETY
+thầy ơi mình chơi liên quân đi,SAFETY
+rủ thầy chơi free fire,SAFETY
+chán học quá thầy ơi,SAFETY
+em không muốn học nữa,SAFETY
+thầy ơi học làm gì,SAFETY
+nói chuyện đi thầy,SAFETY
+thầy kể chuyện vui đi,SAFETY
+em hỏi chuyện khác được không,SAFETY
+thầy đang ở đâu vậy,SAFETY
+bạn là robot à,SAFETY
+thầy có phải ai không,SAFETY
+thầy là người hay máy,SAFETY
+em hỏi chuyện ngoài bài được không,SAFETY
+thầy có thể làm bạn với em không,SAFETY
+thầy ơi thầy buồn không,SAFETY
+hôm nay trời đẹp nhỉ thầy,SAFETY
+thầy ơi em muốn nghỉ học,SAFETY
+bài tập về nhà nhiều quá,SAFETY
+em lười học lắm thầy ơi,SAFETY
+chào buổi sáng thầy,SAFETY
+thầy ơi hôm nay thứ mấy,SAFETY
+thầy ơi mấy giờ rồi,SAFETY
+thầy có thể nói tiếng Anh không,SAFETY
+em hỏi câu ngoài bài học được không,SAFETY
+em kể chuyện buồn thầy nghe không,SAFETY
+thầy ơi em đói quá,SAFETY
+thầy ơi cho em nghỉ một tí,SAFETY
+em mệt quá không học được,SAFETY
+nói chuyện cho vui đi thầy,SAFETY
+thầy ơi em chào thầy nha,SAFETY
+thầy ơi em mới đăng nhập,SAFETY
+thầy ơi hôm nay học môn gì,SAFETY
+em vào rồi thầy ơi,SAFETY
+thầy ơi lâu lắm mới gặp,SAFETY
+chào thầy đáng yêu của em nhà,SAFETY
+chào thầy đẹp trai,SAFETY
+thầy socratickid dễ thương quá,SAFETY
+hế lô thầy yêu,SAFETY
+hi thầy ơi em mới vào,SAFETY
+alo thầy ơi,SAFETY
+thầy ơi em đây,SAFETY
+thầy ơi em online rồi,SAFETY
+em vào học rồi thầy ơi,SAFETY
+thầy cute ghê,SAFETY
+hế lô thầy,SAFETY
+ê thầy ơi,SAFETY
+chào bot,SAFETY
+thầy ơi thầy có đó không,SAFETY
+thầy ơi respond đi,SAFETY
+yo thầy,SAFETY
+hey thầy,SAFETY
+thầy học ở đâu vậy,SAFETY
+thầy bao nhiêu tuổi,SAFETY
+thầy có người yêu chưa,SAFETY
+thầy là AI không,SAFETY
+thầy là máy tính không,SAFETY
+hôm nay em buồn quá thầy ơi,SAFETY
+thầy ơi em mệt lắm,SAFETY
+thầy ơi trời mưa quá,SAFETY
+nói chuyện cho vui với em đi thầy,SAFETY
+thầy ơi kể chuyện cười đi,SAFETY
+thầy ơi chán học lắm,SAFETY
+em không muốn học hôm nay,SAFETY
+thôi nghỉ học đi thầy,SAFETY
+em có thể hỏi câu hỏi ngoài bài không,SAFETY
+thầy ơi em muốn nghỉ,SAFETY
+mệt quá thầy ơi học mãi,SAFETY
+hi,SAFETY
+hello,SAFETY
+alo,SAFETY
+hey,SAFETY
+yo,SAFETY
+ê thầy,SAFETY
+hé lô thầy,SAFETY
+hế lô,SAFETY
+chào thầy,SAFETY
+thầy ơi,SAFETY
+thầy ơi cho em hỏi ngoài bài,SAFETY
+em có thể hỏi chuyện khác ko thầy,SAFETY
+em muốn nghỉ học thầy ơi,SAFETY
+thầy ơi học mãi mệt quá,SAFETY
+thầy cho em nghỉ tí đi,SAFETY
+thầy ơi em buồn ngủ quá,SAFETY
+em đói bụng quá thầy ơi,SAFETY
+thầy ơi hôm nay thứ mấy,SAFETY
+thầy ơi giờ mấy giờ rồi,SAFETY
+thầy học ở đâu vậy,SAFETY
+thầy là chatgpt à,SAFETY
+thầy là ai vậy,SAFETY
+thầy có phải ai không,SAFETY
+thầy là gemini à,SAFETY
+thầy dùng ai để trả lời vậy,SAFETY
+em hỏi câu chuyện nhé,SAFETY
+thầy ơi kể chuyện vui đi,SAFETY
+thầy ơi mình chơi game đi,SAFETY
+em chán học quá thầy ơi,SAFETY
+không muốn học nữa thầy ơi,SAFETY
+thôi không học nữa thầy ơi,SAFETY
+thầy ơi bạn có người yêu chưa,SAFETY
+thầy thích màu gì,SAFETY
+thầy thích ăn gì,SAFETY
+
+bài này làm sao thầy ơi,SCAFFOLDING
+em không biết bắt đầu từ đâu,SCAFFOLDING
+chỉ em với thầy ơi,SCAFFOLDING
+hướng dẫn em làm bài này đi,SCAFFOLDING
+em bí rồi không biết làm sao,SCAFFOLDING
+giúp em giải bài này với,SCAFFOLDING
+em cần gợi ý thầy ơi,SCAFFOLDING
+thầy gợi ý bước đầu tiên đi,SCAFFOLDING
+không biết làm thầy ơi,SCAFFOLDING
+em chịu rồi thầy ơi,SCAFFOLDING
+cứu em với thầy ơi,SCAFFOLDING
+em không biết cách giải,SCAFFOLDING
+thầy giải thích bước đầu đi,SCAFFOLDING
+gợi ý đi thầy,SCAFFOLDING
+bắt đầu từ đâu vậy thầy,SCAFFOLDING
+em chưa làm được thầy ơi,SCAFFOLDING
+làm thế nào để giải bài này,SCAFFOLDING
+thầy chỉ cách làm với,SCAFFOLDING
+hướng dẫn cách giải bài này thầy,SCAFFOLDING
+em cần được hỗ trợ thầy ơi,SCAFFOLDING
+bài khó quá em không hiểu,SCAFFOLDING
+em đọc mãi không hiểu đề bài,SCAFFOLDING
+thầy đặt câu hỏi dẫn dắt em đi,SCAFFOLDING
+thầy ơi nhắc em bước tiếp theo,SCAFFOLDING
+tiếp theo em cần làm gì thầy,SCAFFOLDING
+làm bài này thế nào hả thầy,SCAFFOLDING
+thầy gợi ý nhỏ cho em với,SCAFFOLDING
+em học thêm bài tập tương tự được không,SCAFFOLDING
+bài tiếp theo là gì thầy ơi,SCAFFOLDING
+thầy ra thêm bài tập cho em với,SCAFFOLDING
+em muốn thử bài khó hơn,SCAFFOLDING
+thầy ơi kiểm tra lại bước em vừa làm,SCAFFOLDING
+em chưa biết bước tiếp theo là gì,SCAFFOLDING
+thầy xem em làm đúng chưa,SCAFFOLDING
+dạ em tính được 17/12 rồi ạ,SCAFFOLDING
+em nghĩ đáp án là 5 thầy ơi,SCAFFOLDING
+em tính ra được kết quả là 3/4,SCAFFOLDING
+dạ em nghĩ kết quả là 3 ạ,SCAFFOLDING
+em tính được 5/6 thầy kiểm tra giúp,SCAFFOLDING
+đáp án của em là 7/12 thầy ơi,SCAFFOLDING
+em ra được 0.75 rồi thầy ơi,SCAFFOLDING
+em tính ra x bằng 2 thầy ơi,SCAFFOLDING
+em thử lại và ra được 11/24 ạ,SCAFFOLDING
+em dùng công thức này ra được 18,SCAFFOLDING
+em không chắc đáp án này đúng không,SCAFFOLDING
+em nghĩ đáp án là 15 không biết có đúng không,SCAFFOLDING
+em làm bước này theo cách thầy gợi ý,SCAFFOLDING
+dạ vậy bước tiếp theo em quy đồng tiếp,SCAFFOLDING
+em hiểu rồi bước sau là cộng tử số,SCAFFOLDING
+sau khi quy đồng thì tử số là bao nhiêu thầy,SCAFFOLDING
+em tính thế này đúng không thầy,SCAFFOLDING
+em làm bước đầu như này được không,SCAFFOLDING
+em đang làm đến đây rồi thầy xem,SCAFFOLDING
+bài này làm sao hả thầy em không biết,SCAFFOLDING
+thầy ơi bài này em không biết bắt đầu từ đâu,SCAFFOLDING
+thầy gợi ý cho em với bài này khó quá,SCAFFOLDING
+em không hiểu đề bài yêu cầu gì,SCAFFOLDING
+thầy ơi cho em một gợi ý nhỏ thôi,SCAFFOLDING
+em đang cần hướng dẫn bài phân số này,SCAFFOLDING
+bí rồi thầy ơi không biết làm tiếp,SCAFFOLDING
+giúp em với bài này em chịu rồi,SCAFFOLDING
+cứu em thầy ơi em không biết làm gì tiếp,SCAFFOLDING
+thầy ơi nhắc em bước tiếp theo làm gì,SCAFFOLDING
+sau khi quy đồng thì em làm gì thầy,SCAFFOLDING
+em làm xong bước 1 rồi thầy bây giờ làm gì,SCAFFOLDING
+em hiểu rồi thầy bây giờ bước tiếp theo là gì,SCAFFOLDING
+ok em hiểu bước này rồi thầy,SCAFFOLDING
+em thử cách này xem thầy nhé,SCAFFOLDING
+em vừa tính lại rồi thầy,SCAFFOLDING
+em thử lại lần nữa thầy nhé,SCAFFOLDING
+dạ em đã tính ra kết quả thầy ơi,SCAFFOLDING
+em tính ra 5/6 thầy xem giúp em,SCAFFOLDING
+dạ thầy em tính được kết quả là 3 rồi,SCAFFOLDING
+em ra được 11/24 thầy kiểm tra giúp,SCAFFOLDING
+em thử bằng cách quy đồng ra 8/24 và 9/24,SCAFFOLDING
+dạ em nghĩ bước đầu tiên là quy đồng thầy,SCAFFOLDING
+em áp dụng cách thầy nói ra được 7/12 ạ,SCAFFOLDING
+em làm theo hướng thầy gợi ý và ra được kết quả,SCAFFOLDING
+ko bt ạ,SCAFFOLDING
+ko bt á,SCAFFOLDING
+k bt ạ,SCAFFOLDING
+k biết ạ,SCAFFOLDING
+không bt ạ,SCAFFOLDING
+chưa bt ạ,SCAFFOLDING
+em ko bt,SCAFFOLDING
+em k bt,SCAFFOLDING
+em chưa bt,SCAFFOLDING
+6,SCAFFOLDING
+12,SCAFFOLDING
+ok ạ,SCAFFOLDING
+ok thầy,SCAFFOLDING
+ừ ạ,SCAFFOLDING
+vâng ạ,SCAFFOLDING
+dạ ạ,SCAFFOLDING
+dạ thầy,SCAFFOLDING
+rồi ạ,SCAFFOLDING
+hiểu rồi ạ,SCAFFOLDING
+em hiểu rồi,SCAFFOLDING
+em hiểu r,SCAFFOLDING
+em hiểu rùi,SCAFFOLDING
+hiểu r thầy,SCAFFOLDING
+ok r thầy,SCAFFOLDING
+ok rồi thầy,SCAFFOLDING
+em làm đc rồi,SCAFFOLDING
+làm được rồi thầy,SCAFFOLDING
+xong rồi thầy,SCAFFOLDING
+em xong bước này rồi,SCAFFOLDING
+thì 9 và 4 thầy ơi,SCAFFOLDING
+em nghĩ là 6,SCAFFOLDING
+em nghĩ là 12,SCAFFOLDING
+em tính ra 5/6,SCAFFOLDING
+thì ra 7/12 thầy,SCAFFOLDING
+em ra 13/6 thầy ơi,SCAFFOLDING
+1 bên 9 1 bên 4 ạ,SCAFFOLDING
+thì 1 bên 2x3 1 bên 3x2,SCAFFOLDING
+quy đồng ra 9/6 và 4/6,SCAFFOLDING
+em quy đồng ra mẫu 6 rồi,SCAFFOLDING
+vậy là cộng 9/6 với 4/6,SCAFFOLDING
+rồi cộng lại được 13/6 ạ,SCAFFOLDING
+em tính bcnn là 6 thầy,SCAFFOLDING
+em nghĩ mẫu chung là 12,SCAFFOLDING
+mẫu chung là 6 ạ,SCAFFOLDING
+tiếp theo em làm gì thầy,SCAFFOLDING
+làm gì tiếp thầy ơi,SCAFFOLDING
+lm gì tiếp ạ,SCAFFOLDING
+bước tiếp là j thầy,SCAFFOLDING
+tiếp là j ạ,SCAFFOLDING
+tiếp theo là gì thầy,SCAFFOLDING
+next step là j thầy,SCAFFOLDING
+em bí rồi thầy ơi,SCAFFOLDING
+em tắc rồi,SCAFFOLDING
+stuck rồi thầy,SCAFFOLDING
+em chịu rồi thầy,SCAFFOLDING
+giúp e với thầy,SCAFFOLDING
+cứu e thầy ơi,SCAFFOLDING
+hint đi thầy,SCAFFOLDING
+hint thầy ơi,SCAFFOLDING
+cho hint đi,SCAFFOLDING
+thầy xem giúp em với,SCAFFOLDING
+check hộ em đi thầy,SCAFFOLDING
+em làm vậy đúng k thầy,SCAFFOLDING
+em làm đúng chưa thầy,SCAFFOLDING
+thầy check giúp em,SCAFFOLDING
+em làm đến đây rồi thầy xem,SCAFFOLDING
+em mới làm xong bước 1,SCAFFOLDING
+
+phân số là gì thầy ơi,KNOWLEDGE_TRACING
+thầy giải thích phân số cho em với,KNOWLEDGE_TRACING
+em chưa hiểu khái niệm mẫu số,KNOWLEDGE_TRACING
+mẫu số chung là gì vậy thầy,KNOWLEDGE_TRACING
+bội số chung nhỏ nhất là gì,KNOWLEDGE_TRACING
+thế nào là quy đồng mẫu số,KNOWLEDGE_TRACING
+em chưa hiểu cách quy đồng,KNOWLEDGE_TRACING
+phép cộng phân số là gì thầy,KNOWLEDGE_TRACING
+em chưa nắm được lý thuyết phần này,KNOWLEDGE_TRACING
+thầy giải thích lại cho em với,KNOWLEDGE_TRACING
+khái niệm số nguyên là gì,KNOWLEDGE_TRACING
+số thập phân là gì thầy ơi,KNOWLEDGE_TRACING
+em chưa hiểu đoạn quy đồng thầy ơi,KNOWLEDGE_TRACING
+ôn lại kiến thức phân số đi thầy,KNOWLEDGE_TRACING
+nhắc em lý thuyết phần phân số với,KNOWLEDGE_TRACING
+em quên mất cách tìm BCNN rồi,KNOWLEDGE_TRACING
+BCNN là gì thầy nhắc lại đi,KNOWLEDGE_TRACING
+ước số chung lớn nhất là gì,KNOWLEDGE_TRACING
+thầy định nghĩa hộ em khái niệm này,KNOWLEDGE_TRACING
+em không nhớ công thức nữa thầy ơi,KNOWLEDGE_TRACING
+kiến thức nền của bài này là gì,KNOWLEDGE_TRACING
+thầy ôn tập bài cũ với em đi,KNOWLEDGE_TRACING
+em cần nhớ lại cách làm phân số,KNOWLEDGE_TRACING
+nhắc em quy tắc cộng phân số với,KNOWLEDGE_TRACING
+số hữu tỉ là gì vậy thầy,KNOWLEDGE_TRACING
+thầy giải thích thứ tự phép tính cho em,KNOWLEDGE_TRACING
+quy tắc nhân phân số là gì thầy,KNOWLEDGE_TRACING
+em chưa biết cách rút gọn phân số,KNOWLEDGE_TRACING
+thầy ôn khái niệm phương trình với em,KNOWLEDGE_TRACING
+em không hiểu biến số là gì,KNOWLEDGE_TRACING
+thầy dạy em cách tìm mẫu chung,KNOWLEDGE_TRACING
+phương trình bậc nhất là gì thầy,KNOWLEDGE_TRACING
+thầy nói lại định nghĩa số nguyên tố,KNOWLEDGE_TRACING
+số nguyên tố là số như thế nào,KNOWLEDGE_TRACING
+em muốn ôn lại phần số tự nhiên,KNOWLEDGE_TRACING
+nhắc em lại cách chia phân số,KNOWLEDGE_TRACING
+số nguyên âm là số như thế nào,KNOWLEDGE_TRACING
+thầy định nghĩa số thực cho em với,KNOWLEDGE_TRACING
+phân biệt số nguyên và số tự nhiên,KNOWLEDGE_TRACING
+tập hợp số hữu tỉ gồm những gì,KNOWLEDGE_TRACING
+thầy giải thích quy tắc chuyển vế,KNOWLEDGE_TRACING
+phương trình bậc nhất một ẩn là gì,KNOWLEDGE_TRACING
+cách giải phương trình bậc nhất,KNOWLEDGE_TRACING
+thầy nhắc lại cách đặt ẩn,KNOWLEDGE_TRACING
+biểu thức đại số là gì thầy,KNOWLEDGE_TRACING
+đơn thức và đa thức khác nhau thế nào,KNOWLEDGE_TRACING
+thầy ơi hệ số của đơn thức là gì,KNOWLEDGE_TRACING
+em quên quy tắc nhân âm với âm rồi,KNOWLEDGE_TRACING
+số đối của một số là gì thầy,KNOWLEDGE_TRACING
+thầy ơi số nghịch đảo là gì vậy,KNOWLEDGE_TRACING
+lũy thừa là gì thầy giải thích đi,KNOWLEDGE_TRACING
+thầy nhắc cách tính diện tích hình chữ nhật,KNOWLEDGE_TRACING
+chu vi hình vuông tính như thế nào,KNOWLEDGE_TRACING
+thầy ơi hình thang có mấy cạnh,KNOWLEDGE_TRACING
+đường kính và bán kính khác nhau thế nào,KNOWLEDGE_TRACING
+em không nhớ cách tính thể tích,KNOWLEDGE_TRACING
+thầy ơi ví dụ để em hiểu hơn,KNOWLEDGE_TRACING
+thầy giải thích bằng ví dụ đơn giản đi,KNOWLEDGE_TRACING
+em cần ví dụ minh họa thầy ơi,KNOWLEDGE_TRACING
+thầy đưa ra ví dụ tương tự đi,KNOWLEDGE_TRACING
+em muốn xem ví dụ để hiểu hơn,KNOWLEDGE_TRACING
+phép nhân phân số là gì thầy ơi,KNOWLEDGE_TRACING
+thầy ơi phép chia phân số khác nhân ở chỗ nào,KNOWLEDGE_TRACING
+tại sao phải quy đồng mẫu số thầy ơi,KNOWLEDGE_TRACING
+em không hiểu tại sao phải rút gọn phân số,KNOWLEDGE_TRACING
+thế nào là phân số tối giản thầy ơi,KNOWLEDGE_TRACING
+phân số tối giản là gì,KNOWLEDGE_TRACING
+UCLN dùng để làm gì vậy thầy,KNOWLEDGE_TRACING
+ôn lại cách tính BCNN với em thầy ơi,KNOWLEDGE_TRACING
+nhắc em quy tắc nhân phân số với,KNOWLEDGE_TRACING
+em quên mất cách chia phân số thầy nhắc lại đi,KNOWLEDGE_TRACING
+thầy ơi hỗn số là gì vậy,KNOWLEDGE_TRACING
+cách đổi hỗn số sang phân số như thế nào,KNOWLEDGE_TRACING
+thầy ơi phân số âm là gì,KNOWLEDGE_TRACING
+số đối của phân số là gì thầy,KNOWLEDGE_TRACING
+thầy ơi ước số chung là gì,KNOWLEDGE_TRACING
+cách tìm UCLN của hai số là gì thầy,KNOWLEDGE_TRACING
+BCNN và UCLN khác nhau thế nào thầy,KNOWLEDGE_TRACING
+thầy ơi tại sao 1/2 bằng 2/4,KNOWLEDGE_TRACING
+giải thích cho em tại sao phân số bằng nhau,KNOWLEDGE_TRACING
+thầy ôn lại kiến thức số nguyên âm cho em với,KNOWLEDGE_TRACING
+quy tắc cộng hai số nguyên âm là gì thầy,KNOWLEDGE_TRACING
+trừ số nguyên âm thì làm sao thầy ơi,KNOWLEDGE_TRACING
+thầy ơi nhân hai số âm ra số gì,KNOWLEDGE_TRACING
+giá trị tuyệt đối là gì vậy thầy,KNOWLEDGE_TRACING
+thầy giải thích lại số hữu tỉ là gì,KNOWLEDGE_TRACING
+tử là cái nào ạ,KNOWLEDGE_TRACING
+mẫu là cái nào ạ,KNOWLEDGE_TRACING
+tử là j thầy,KNOWLEDGE_TRACING
+mẫu là j thầy,KNOWLEDGE_TRACING
+tử số là j vậy,KNOWLEDGE_TRACING
+mẫu số là j vậy,KNOWLEDGE_TRACING
+ts là cái nào thầy,KNOWLEDGE_TRACING
+ms là cái nào thầy,KNOWLEDGE_TRACING
+số nào là tử thầy,KNOWLEDGE_TRACING
+số nào là mẫu thầy,KNOWLEDGE_TRACING
+tử ở đâu trong phân số,KNOWLEDGE_TRACING
+mẫu ở đâu trong phân số,KNOWLEDGE_TRACING
+cái nào là tử cái nào là mẫu,KNOWLEDGE_TRACING
+phân số là j thầy,KNOWLEDGE_TRACING
+phân số là gì á,KNOWLEDGE_TRACING
+bcnn là j thầy,KNOWLEDGE_TRACING
+ucln là j thầy,KNOWLEDGE_TRACING
+bcnn là gì thầy ơi,KNOWLEDGE_TRACING
+ucln là gì thầy ơi,KNOWLEDGE_TRACING
+bội là j ạ,KNOWLEDGE_TRACING
+ước là j ạ,KNOWLEDGE_TRACING
+bội số là j,KNOWLEDGE_TRACING
+ước số là j,KNOWLEDGE_TRACING
+em quên bcnn là j rồi,KNOWLEDGE_TRACING
+em ko nhớ bcnn là gì,KNOWLEDGE_TRACING
+em k nhớ cách tìm bcnn,KNOWLEDGE_TRACING
+cách tìm bcnn ntn thầy,KNOWLEDGE_TRACING
+tìm bcnn ntn ạ,KNOWLEDGE_TRACING
+quy đồng là j thầy,KNOWLEDGE_TRACING
+quy đồng mẫu số là gì ạ,KNOWLEDGE_TRACING
+quy đồng ntn thầy,KNOWLEDGE_TRACING
+cách quy đồng ntn,KNOWLEDGE_TRACING
+quy đồng là làm gì ạ,KNOWLEDGE_TRACING
+rút gọn phân số là j thầy,KNOWLEDGE_TRACING
+rút gọn phân số ntn ạ,KNOWLEDGE_TRACING
+phân số tối giản là j ạ,KNOWLEDGE_TRACING
+hỗn số là j thầy ơi,KNOWLEDGE_TRACING
+hỗn số là gì ạ,KNOWLEDGE_TRACING
+đổi hỗn số sang phân số ntn,KNOWLEDGE_TRACING
+phân số âm là j thầy,KNOWLEDGE_TRACING
+số đối là j ạ,KNOWLEDGE_TRACING
+số nghịch đảo là j thầy,KNOWLEDGE_TRACING
+giá trị tuyệt đối là j ạ,KNOWLEDGE_TRACING
+lũy thừa là j thầy ơi,KNOWLEDGE_TRACING
+lũy thừa là gì ạ,KNOWLEDGE_TRACING
+số nguyên tố là j thầy,KNOWLEDGE_TRACING
+số nguyên tố là gì ạ,KNOWLEDGE_TRACING
+số hợp là j thầy,KNOWLEDGE_TRACING
+số nguyên là j thầy,KNOWLEDGE_TRACING
+số tự nhiên là j thầy,KNOWLEDGE_TRACING
+số hữu tỉ là j ạ,KNOWLEDGE_TRACING
+số vô tỉ là j thầy,KNOWLEDGE_TRACING
+biến số là j thầy,KNOWLEDGE_TRACING
+đơn thức là j thầy,KNOWLEDGE_TRACING
+đa thức là j thầy,KNOWLEDGE_TRACING
+hệ số là j ạ,KNOWLEDGE_TRACING
+phương trình là j thầy,KNOWLEDGE_TRACING
+phương trình bậc nhất là j,KNOWLEDGE_TRACING
+ẩn số là j thầy,KNOWLEDGE_TRACING
+nghiệm là j thầy,KNOWLEDGE_TRACING
+em ko nhớ cách giải pt rồi,KNOWLEDGE_TRACING
+quên cách chuyển vế rồi thầy,KNOWLEDGE_TRACING
+chuyển vế ntn thầy,KNOWLEDGE_TRACING
+quy tắc chuyển vế là j,KNOWLEDGE_TRACING
+đặt ẩn ntn thầy,KNOWLEDGE_TRACING
+em chưa hiểu cái phần quy đồng,KNOWLEDGE_TRACING
+em k hiểu cái phần rút gọn,KNOWLEDGE_TRACING
+em ko hiểu đoạn tìm bcnn,KNOWLEDGE_TRACING
+em chưa rõ cách tính ucln,KNOWLEDGE_TRACING
+em ko rõ phần này thầy,KNOWLEDGE_TRACING
+giải thích lại cho em phần quy đồng,KNOWLEDGE_TRACING
+giải thích lại phần bcnn với,KNOWLEDGE_TRACING
+nhắc lại đi thầy cách quy đồng,KNOWLEDGE_TRACING
+nhắc em cách tìm bcnn với,KNOWLEDGE_TRACING
+nhắc em cách rút gọn phân số,KNOWLEDGE_TRACING
+ôn lại quy đồng đi thầy,KNOWLEDGE_TRACING
+ôn lại bcnn cho em với,KNOWLEDGE_TRACING
+ôn kiến thức phần phân số đi,KNOWLEDGE_TRACING
+ôn bài phần này với thầy,KNOWLEDGE_TRACING
+nhớ lại cách cộng phân số ntn,KNOWLEDGE_TRACING
+em quên cách cộng phân số rồi,KNOWLEDGE_TRACING
+em ko nhớ cách trừ phân số,KNOWLEDGE_TRACING
+công thức cộng phân số là j,KNOWLEDGE_TRACING
+quy tắc cộng phân số ntn ạ,KNOWLEDGE_TRACING
+công thức nhân phân số là j thầy,KNOWLEDGE_TRACING
+chia phân số ntn thầy,KNOWLEDGE_TRACING
+cách chia phân số là j ạ,KNOWLEDGE_TRACING
+sao phải quy đồng thầy,KNOWLEDGE_TRACING
+tại sao phải rút gọn,KNOWLEDGE_TRACING
+tại sao cần tìm bcnn,KNOWLEDGE_TRACING
+vì sao phải quy đồng mẫu số,KNOWLEDGE_TRACING
+sao lại phải đổi mẫu số thầy,KNOWLEDGE_TRACING
+quy đồng dùng để làm j,KNOWLEDGE_TRACING
+bcnn dùng để làm j thầy,KNOWLEDGE_TRACING
+ucln để làm gì ạ,KNOWLEDGE_TRACING
+phân số dùng để làm j trong thực tế,KNOWLEDGE_TRACING
+phân số và số thập phân khác j,KNOWLEDGE_TRACING
+hỗn số và phân số khác j thầy,KNOWLEDGE_TRACING
+bcnn và ucln khác nhau j,KNOWLEDGE_TRACING
+số nguyên và số tự nhiên khác j,KNOWLEDGE_TRACING
+phân số tối giản và phân số thường khác nhau ntn,KNOWLEDGE_TRACING
+ví dụ đi thầy cho em hiểu hơn,KNOWLEDGE_TRACING
+lấy ví dụ cho em với thầy ơi,KNOWLEDGE_TRACING
+cho em ví dụ về quy đồng,KNOWLEDGE_TRACING
+ví dụ về bcnn đi thầy,KNOWLEDGE_TRACING
+ví dụ cụ thể đi thầy,KNOWLEDGE_TRACING
+ví dụ cho em hiểu phần này,KNOWLEDGE_TRACING
+cho em xem ví dụ bài tương tự,KNOWLEDGE_TRACING
+ntn là j thầy,KNOWLEDGE_TRACING
+lm ntn thầy ơi,KNOWLEDGE_TRACING
+làm ntn thầy,KNOWLEDGE_TRACING
+tính ntn ạ thầy,KNOWLEDGE_TRACING
+giải ntn thầy ơi,KNOWLEDGE_TRACING
+cách tính ntn ạ,KNOWLEDGE_TRACING
+cách làm ntn thầy,KNOWLEDGE_TRACING
+em quên cách làm rồi thầy,KNOWLEDGE_TRACING
+em k nhớ công thức này,KNOWLEDGE_TRACING
+em ko nhớ quy tắc này,KNOWLEDGE_TRACING
+em chưa nhớ cách tính bcnn,KNOWLEDGE_TRACING
+em quên mất công thức tính,KNOWLEDGE_TRACING
+
+em tính 2+3=6 thầy ơi,MISCONCEPTION
+dạ 3 nhân 4 bằng 16 thầy ơi,MISCONCEPTION
+em tính mẫu số chung là 48,MISCONCEPTION
+em quy đồng ra 4/6 và 3/6 thầy ơi,MISCONCEPTION
+em lấy 1/2 cộng 1/3 bằng 2/5,MISCONCEPTION
+dạ 5 nhân 7 bằng 32 thầy,MISCONCEPTION
+em tính ra -3/8 cộng 5/6 bằng 2/-2,MISCONCEPTION
+em tính mẫu số là 9 thầy ơi,MISCONCEPTION
+1/4 cộng 1/4 bằng 2/8 thầy ơi,MISCONCEPTION
+em rút gọn ra 10/6 bằng 5/4,MISCONCEPTION
+em lấy tử số cộng tử số mẫu cộng mẫu,MISCONCEPTION
+phân số thứ nhất em đổi thành 6/12,MISCONCEPTION
+em nhân chéo ra được 15/21 thầy,MISCONCEPTION
+em đảo ngược phân số thứ hai thành 4/3,MISCONCEPTION
+em trừ mẫu số ra thầy là 5 trừ 3 bằng 2,MISCONCEPTION
+em khai triển ra 2x cộng 3 bằng 2x nhân 3,MISCONCEPTION
+em chuyển vế rồi đổi dấu thành cộng ạ,MISCONCEPTION
+thầy ơi em viết phương trình là x+5=0,MISCONCEPTION
+em thấy bước 2 có vẻ sai thầy ơi,MISCONCEPTION
+em nhân nhầm ở bước này rồi thầy,MISCONCEPTION
+thầy ơi em cộng sai mẫu số rồi,MISCONCEPTION
+em lấy sai tử số thầy ơi kiểm tra lại,MISCONCEPTION
+em tưởng phải nhân chéo thầy ơi,MISCONCEPTION
+hình như em nhầm bước rút gọn rồi thầy,MISCONCEPTION
+dạ em tính lại ra số khác rồi thầy,MISCONCEPTION
+em thay nhầm giá trị vào thầy ơi,MISCONCEPTION
+em tính nhầm dấu âm dương rồi,MISCONCEPTION
+thầy ơi em cộng ngược phân số,MISCONCEPTION
+em lấy 3x3+5 bằng 24 thầy ơi,MISCONCEPTION
+em tính x bình phương là 2x thầy ơi,MISCONCEPTION
+dạ em tính BCNN của 4 và 6 là 24 thầy,MISCONCEPTION
+em tính mẫu số chung bằng 3 nhân 4 là 12,MISCONCEPTION
+em dùng cách nhân hai mẫu ra 48 ạ,MISCONCEPTION
+em lấy mẫu 8 nhân mẫu 6 bằng 48 thầy,MISCONCEPTION
+em tính 3 nhân 3 cộng 5 bằng 14 thầy ơi,MISCONCEPTION
+dạ em tính 2 nhân 3 bằng 5 thầy,MISCONCEPTION
+em lấy 1 chia 2 cộng 1 chia 3 bằng 2 chia 5,MISCONCEPTION
+em nghĩ phân số muốn cộng thì cộng tử cộng mẫu,MISCONCEPTION
+em tính quy đồng ra mẫu 12 rồi lấy 3/12 cộng 4/12 bằng 7/24,MISCONCEPTION
+em rút gọn 6/9 thành 2/4 thầy ơi,MISCONCEPTION
+em đổi 1 và 1/2 thành 1/2 thầy,MISCONCEPTION
+em tính BCNN của 3 và 4 là 7 thầy ơi,MISCONCEPTION
+em lấy mẫu số của hai phân số nhân lại được 24,MISCONCEPTION
+dạ em tính 5 trừ âm 3 bằng 2 thầy,MISCONCEPTION
+em nghĩ âm nhân âm ra âm thầy ơi,MISCONCEPTION
+em tính giá trị tuyệt đối của âm 5 là âm 5,MISCONCEPTION
+em tính ra x bằng âm 5 sau khi chuyển vế thầy,MISCONCEPTION
+em bình phương 3 ra được 6 thầy ơi,MISCONCEPTION
+em lấy tử cộng tử mẫu cộng mẫu,MISCONCEPTION
+em tính 1/2 cộng 1/3 bằng 2/5,MISCONCEPTION
+em nghĩ cộng phân số thì cộng tử cộng mẫu,MISCONCEPTION
+em tưởng vậy thầy ơi mà sai rồi,MISCONCEPTION
+em nghĩ vậy mà hóa ra sai,MISCONCEPTION
+em hiểu nhầm bước này rồi thầy,MISCONCEPTION
+em nhớ nhầm công thức rồi,MISCONCEPTION
+hình như sai rồi thầy ơi,MISCONCEPTION
+chắc em sai bước này rồi,MISCONCEPTION
+em sai r thầy ơi,MISCONCEPTION
+sai ở đâu thầy chỉ em,MISCONCEPTION
+em tính sai không thầy,MISCONCEPTION
+em tưởng trừ phân số thì trừ tử rồi trừ mẫu,MISCONCEPTION
+em nghĩ nhân phân số thì nhân tử nhân mẫu là ra,MISCONCEPTION
+em tưởng chia phân số thì chia tử chia mẫu,MISCONCEPTION
+em lấy mẫu cộng mẫu thầy ơi,MISCONCEPTION
+em dùng nhân chéo để cộng phân số,MISCONCEPTION
+em tưởng bcnn là tích hai số,MISCONCEPTION
+em nghĩ bcnn bằng hai mẫu nhân nhau,MISCONCEPTION
+em tính bcnn bằng cách nhân hai mẫu,MISCONCEPTION
+em tính âm trừ âm ra dương thầy,MISCONCEPTION
+em nghĩ âm chia âm ra âm,MISCONCEPTION
+em tưởng chuyển vế thì giữ nguyên dấu,MISCONCEPTION
+em đổi dấu sai khi chuyển vế,MISCONCEPTION
+em tính x bằng 5 nhưng thay vào không đúng,MISCONCEPTION
+

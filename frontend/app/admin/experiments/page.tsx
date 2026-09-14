@@ -69,11 +69,11 @@ async function getAgentData() {
         orderBy: { createdAt: "desc" },
         include: { session: { select: { id: true, userId: true, user: { select: { name: true, email: true } } } } },
       }) as Promise<AgentLogRaw[]>,
-      prisma.chatMessage.count({ where: { status: { in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"] } } }),
+      prisma.chatMessage.count({ where: { status: { in: ["WRONG_FIRST_ATTEMPT"] } } }),
       prisma.chatSession.count({
         where: {
           AND: [
-            { messages: { some: { status: { in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"] } } } },
+            { messages: { some: { status: { in: ["WRONG_FIRST_ATTEMPT"] } } } },
             { messages: { some: { status: { in: ["HINT", "CORRECT"] } } } },
           ],
         },

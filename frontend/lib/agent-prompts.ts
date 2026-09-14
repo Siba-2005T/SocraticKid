@@ -16,8 +16,6 @@ export type AgentStatus =
   | "off_topic"
   | "correct"
   | "wrong_first_attempt"
-  | "reflection_required"
-  | "reflection_weak"
   | "hint"
   | "chat";
 
@@ -57,8 +55,6 @@ export const AGENT_STATUS_LABELS: Record<AgentStatus, { label: string; color: st
   off_topic:           { label: "🚫 Ngoài chủ đề",    color: "#ef4444" },
   correct:             { label: "✅ Đúng rồi!",        color: "#34d399" },
   wrong_first_attempt: { label: "❌ Sai lần đầu",      color: "#f97316" },
-  reflection_required: { label: "🔒 Cần phản tư",      color: "#f59e0b" },
-  reflection_weak:     { label: "⚠️ Phản tư chưa rõ", color: "#fb923c" },
   hint:                { label: "💡 Gợi ý Socratic",   color: "#818cf8" },
   chat:                { label: "💬 Trao đổi",          color: "#64748b" },
 };

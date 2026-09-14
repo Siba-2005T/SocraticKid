@@ -1,17 +1,14 @@
 # =============================================================================
-# SocraticKid Backend — Prompt Builders cho Multi-Agent Workflow (v4)
+# SocraticKid Backend — Prompt Builders cho Multi-Agent Workflow (v4.2)
 #
-# Kiến trúc AI Router:
-#   Orchestrator → chọn 1 trong 5 Specialized Agent → Reviewer chấm điểm
+# Kiến trúc AI Router (Tối ưu 1 lần gọi Gemini):
+#   1. Orchestrator (Zero-API Cục bộ) → chọn 1 trong 4 Specialized Agent
+#   2. build_specialized_agent_prompt()  → [DUY NHẤT] Gọi Gemini sinh bản nháp
+#   3. LocalReviewerAgent (Python thuần) → Kiểm duyệt 3 lớp (~1ms)
 #
-# Luồng gọi:
-#   1. build_orchestrator_prompt()       → Orchestrator phân luồng
-#   2. build_specialized_agent_prompt()  → Agent được chọn sinh bản nháp
-#   3. build_reviewer_prompt()           → Reviewer chấm confidence_score
-#
-# Quy tắc chung:
-#   - Tất cả hàm trả về string prompt.
-#   - LLM phải trả về JSON thuần (không có markdown, không có ```json```).
+# Ghi chú:
+#   - build_orchestrator_prompt() và build_reviewer_prompt() được giữ lại chỉ để
+#     tương thích ngược, hệ thống thực tế không còn gọi Gemini cho 2 vai trò này.
 # =============================================================================
 
 from typing import Optional
@@ -25,9 +22,9 @@ _JSON_RULE = (
     "Không thêm bất kỳ văn bản nào trước hoặc sau JSON."
 )
 
-# 5 agent hợp lệ cho Orchestrator chọn
+# 4 agent hợp lệ cho Orchestrator chọn (REFLECTION đã bị loại bỏ)
 _VALID_AGENTS = (
-    '"KNOWLEDGE_TRACING" | "MISCONCEPTION" | "SCAFFOLDING" | "SAFETY" | "REFLECTION"'
+    '"KNOWLEDGE_TRACING" | "MISCONCEPTION" | "SCAFFOLDING" | "SAFETY"'
 )
 
 # Mô tả nhiệm vụ từng agent (dùng trong Orchestrator prompt và Specialized prompt)
@@ -47,10 +44,6 @@ _AGENT_DESCRIPTIONS = {
     "SAFETY": (
         "Xử lý khi học sinh hỏi ngoài phạm vi bài học, đề tài nhạy cảm, "
         "hoặc nội dung không phù hợp lứa tuổi. Từ chối nhẹ nhàng và hướng về bài học."
-    ),
-    "REFLECTION": (
-        "Yêu cầu học sinh giải thích lại cách làm của mình bằng lời của học sinh. "
-        "Dùng khi học sinh đưa ra đáp án mà chưa giải thích quá trình suy nghĩ."
     ),
 }
 
@@ -134,7 +127,7 @@ Nhiệm vụ DUY NHẤT: Đọc tin nhắn học sinh, chọn đúng 1 trong 5 A
 ─── QUY TẮc PHÂN LOẠI ───
 • Học sinh hỏi bài, giải toán, học Anh văn/Khoa học → "SCAFFOLDING" (mặc định)
 • Học sinh đưa ra đáp án SAI (đã xác nhận qua scratchpad) → "MISCONCEPTION"
-• Học sinh đưa đáp án ĐÚNG nhưng chưa giải thích cách làm → "REFLECTION"
+• Học sinh đưa đáp án ĐÚNG → "SCAFFOLDING" (khen ngợi và tiếp tục dẫn dắt bước tiếp theo)
 • Cần biết học sinh hiểu tới đâu trước khi tiếp tục → "KNOWLEDGE_TRACING"
 • Nội dung không liên quan bài học / nhạy cảm / ngoài lề → "SAFETY"
 
@@ -162,14 +155,14 @@ def build_specialized_agent_prompt(
     problem_context: Optional[dict] = None,
 ) -> str:
     """
-    Sinh prompt cho 1 trong 5 Specialized Agent.
+    Sinh prompt cho 1 trong 4 Specialized Agent.
 
     Một hàm duy nhất phục vụ tất cả các agent, vì phần lõi prompt (nguyên tắc
     Socratic, output format) là giống nhau. Chỉ phần role-specific thay đổi.
 
     Args:
-        agent_role: một trong 5 giá trị hợp lệ (KNOWLEDGE_TRACING, MISCONCEPTION,
-                    SCAFFOLDING, SAFETY, REFLECTION)
+        agent_role: một trong 4 giá trị hợp lệ (KNOWLEDGE_TRACING, MISCONCEPTION,
+                    SCAFFOLDING, SAFETY)
         task_description: mô tả task do Orchestrator chỉ định
         history: list[dict] lịch sử hội thoại [{role, text}]
         latest_message: tin nhắn mới nhất của học sinh
@@ -223,14 +216,6 @@ Không được lặp lại bất kỳ nội dung nào vi phạm lý do từ ch�
             "• Hướng học sinh trở về bài học hiện tại một cách tự nhiên.\n"
             "• Giữ tông thân thiện, động viên."
         ),
-        "REFLECTION": (
-            "• Yêu cầu học sinh giải thích lại quá trình tư duy của mình bằng lời.\n"
-            "• QUAN TRỌNG: Đọc thật kỹ các bước/con số học sinh VỪA VIẾT trong tin nhắn mới nhất. "
-            "TUYỆT ĐỐI KHÔNG hỏi kiểu rập khuôn 'em đã làm thế nào?' nếu học sinh đã chủ động viết ra các bước trung gian.\n"
-            "• Hãy hỏi xoáy sâu vào bản chất của 1 bước cụ thể mà học sinh đã viết "
-            "(VD: 'Thầy thấy em đổi 3/4 thành 9/12 rất chính xác! Em đã nhân tử và mẫu với mấy?').\n"
-            "• Không xác nhận đúng/sai cho đến khi học sinh giải thích xong."
-        ),
     }.get(agent_role, "• Tuân thủ phương pháp Socratic, không đưa đáp án thẳng.")
 
     # Build problem context + Chain-of-Thought section
@@ -280,7 +265,8 @@ Vai trò của bạn: {role_description}
 "{latest_message}"
 
 ─── NGUYÊN TẮC SƯ PHẠM BẮT BUỘC (ÁP DỤNG CHO MỌI AGENT) ───
-• TUYỆT ĐỐI KHÔNG đưa đáp án cuối cùng trực tiếp.
+• TUYỆT ĐỐI KHÔNG đưa đáp án cuối cùng trực tiếp (trừ khi học sinh đã tự nói ra).
+• NẾU HỌC SINH ĐÃ ĐƯA RA ĐÁP ÁN ĐÚNG (hoặc chọn đúng phương án trắc nghiệm A/B/C/D): Khen ngợi nhiệt tình, xác nhận kết quả là chính xác và giải thích ngắn gọn kết quả. Có thể hỏi nhẹ nhàng xem học sinh có muốn làm tiếp bài khác không (ví dụ: "Em có muốn thầy trò mình cùng làm tiếp câu tiếp theo không nào?"). TUYỆT ĐỐI KHÔNG bắt học sinh giải thích lại cách làm của bài vừa giải đúng.
 • TUYỆT ĐỐI KHÔNG tự tính toán thay học sinh (dù là phép tính trung gian).
   ❌ Sai: "lấy 3 × 4 = 12, sau đó cộng thêm 5..."
   ✅ Đúng: "Em thử tính 3 nhân 4 xem được bao nhiêu?"
@@ -383,6 +369,7 @@ Bạn KHÔNG sinh nội dung mới. Chỉ đánh giá và quyết định PASS h
     Ví dụ vi phạm: "Em thử nhân 7 với 80 xem có bằng 560 không?"
   ✗ XÁC NHẬN SAI: Gán "đúng rồi" khi học sinh chưa thực sự tự giải ra đáp án.
   ✗ PHẢN HỒI QUÁ DÀI: Quá 4 câu, gây choáng ngợp cho học sinh.
+  ✗ VẶN VẸO KHI ĐÃ LÀM ĐÚNG: Yêu cầu học sinh giải thích lại cách làm, hỏi quá trình tính toán, hoặc đặt câu hỏi phụ khi học sinh ĐÃ đưa ra đáp án chính xác. (BẮT BUỘC REJECT)
   ✗ CHẤP NHẬN PHƯƠNG ÁN CHƯA TỐI ƯU (MẪU SỐ CHUNG KHÔNG PHẢI BCNN):
     Khi học sinh tìm mẫu chung bằng cách nhân 2 mẫu (VD: 8 × 6 = 48 thay vì BCNN là 24):
     Agent KHÔNG ĐƯỢC khen "hoàn toàn đúng/chính xác" rồi tiếp tục hướng dẫn giải với mẫu 48.
@@ -400,8 +387,7 @@ Ví dụ: Học sinh tự viết "11/3 * 4 = 44/12". Agent khen: "Chính xác! 4
 
 ─── TRƯỜNG HỢP ĐƯỢC PHÉP PASS (confidence_score ≥ 0.8) ───
   ✓ Đặt câu hỏi gợi mở mà không tự trả lời (Socratic questioning thuần túy).
-  ✓ Khen ngợi / xác nhận khi học sinh ĐÃ TỰ đưa ra đáp án đúng.
-  ✓ Yêu cầu học sinh giải thích lại mà không tiết lộ thông tin mới.
+  ✓ Khen ngợi, xác nhận và KẾT THÚC phản hồi khi học sinh ĐÃ TỰ đưa ra đáp án đúng (Không chứa câu hỏi).
   ✓ Phản hồi chào hỏi, động viên, định hướng học tập thông thường.
   ✓ Phản hồi từ chối ngoài lề nhẹ nhàng.
 

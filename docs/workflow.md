@@ -1,6 +1,6 @@
 # 🗺️ SocraticKid — Luồng Xử Lý Khi Học Sinh Gửi Bài Toán Mới (End-to-End Workflow)
 
-Tài liệu này mô tả chi tiết quy trình xử lý của hệ thống **SocraticKid** từ **Frontend (Next.js)** qua **Backend (FastAPI)**, tương tác **Database (PostgreSQL / Neon)** và các Agent sử dụng mô hình **Google Gemini (`gemini-flash-lite-latest`)**.
+Tài liệu này mô tả chi tiết quy trình xử lý của hệ thống **SocraticKid** từ **Frontend (Next.js)** qua **Backend (FastAPI)**, tương tác **Database (PostgreSQL / Neon)** và các Agent sử dụng mô hình **Google Gemini (`gemini-3.7-flash` và `gemini-3.1-flash-lite`)**.
 
 > 💡 **Kịch bản thực tế:** Học sinh nhập một bài toán tự do lần đầu tiên xuất hiện trên hệ thống: **`"2/3 + 3/4 = mấy"`**.  
 > Hệ thống **hoàn toàn chưa có sẵn đáp án trong Database** (`problem_context = null`). Toàn bộ quá trình tính toán, suy luận ra kết quả $17/12$, giữ bí mật đáp án và tạo câu hỏi gợi mở đều do **mô hình Gemini tự thực hiện ngầm trong đầu**.

@@ -56,11 +56,7 @@ export async function GET() {
         totalTutorMessages++;
         if (msg.status === "CORRECT") correctCount++;
         else if (msg.status === "HINT") hintCount++;
-        else if (
-          msg.status === "WRONG_FIRST_ATTEMPT" ||
-          msg.status === "REFLECTION_REQUIRED" ||
-          msg.status === "REFLECTION_WEAK"
-        ) frictionCount++;
+        else if (msg.status === "WRONG_FIRST_ATTEMPT") frictionCount++;
       }
     }
 

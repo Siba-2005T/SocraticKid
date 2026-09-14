@@ -53,6 +53,16 @@ export function ChatInputBox({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
+  // ── Auto resize textarea theo nội dung nhập ───────────────────────────────
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      const scrollH = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.min(Math.max(scrollH, 36), 160)}px`;
+      inputRef.current.style.overflowY = scrollH > 160 ? "auto" : "hidden";
+    }
+  }, [input, inputRef]);
+
   // Màu sắc theo trạng thái
   const borderColor = isCompleted
     ? "rgba(52,211,153,0.25)"
@@ -199,17 +209,27 @@ export function ChatInputBox({
           ref={inputRef}
           id="student-input"
           value={input}
-          onChange={(e) => {
-            onInputChange(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-          }}
+          onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           disabled={isLoading}
           rows={1}
           placeholder={placeholder}
-          style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#f1f5f9", fontSize: 14, lineHeight: 1.6, resize: "none", minHeight: 36, maxHeight: 120, overflowY: "auto", fontFamily: "inherit" }}
+          style={{
+            flex: 1,
+            background: "transparent",
+            border: "none",
+            outline: "none",
+            color: "#f1f5f9",
+            fontSize: 14,
+            lineHeight: 1.6,
+            resize: "none",
+            minHeight: 36,
+            maxHeight: 160,
+            overflowY: "hidden",
+            fontFamily: "inherit",
+            padding: "4px 0",
+          }}
         />
 
         {/* Send button */}

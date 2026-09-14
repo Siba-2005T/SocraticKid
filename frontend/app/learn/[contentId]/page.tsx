@@ -13,7 +13,7 @@ interface LearningContent { id: string; title: string; subject: string; grade: n
 interface ApiResponse { status: string; message: string; knowledge_level: "beginner" | "intermediate" | "advanced" | null; }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
-const REFLECTION_STATUSES = ["wrong_first_attempt", "reflection_required", "reflection_weak"];
+
 
 const WELCOME: ChatMessage = {
   id: "welcome",
@@ -35,7 +35,6 @@ export default function LearnPage({ params }: { params: Promise<{ contentId: str
   const [attachment, setAttachment] = useState<AttachmentPreview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [owlStatus, setOwlStatus] = useState<OwlStatus>("greeting");
-  const [isReflecting, setIsReflecting] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isProblemVisible, setIsProblemVisible] = useState(true);
   const [contentError, setContentError] = useState("");
@@ -129,8 +128,6 @@ export default function LearnPage({ params }: { params: Promise<{ contentId: str
         const done = data.status === "correct" && !isCompleted;
         if (done) setIsCompleted(true);
 
-        const reflecting = !isCompleted && REFLECTION_STATUSES.includes(data.status);
-        setIsReflecting(reflecting);
         setOwlStatus((data.status as OwlStatus) ?? "chat");
 
         autoSave(nextMsgs, nextHist, data.knowledge_level, done || isCompleted);
@@ -256,18 +253,11 @@ export default function LearnPage({ params }: { params: Promise<{ contentId: str
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Friction banner */}
-            {isReflecting && (
-              <div className="anim-fade-up" style={{ margin: "0 16px 10px", padding: "11px 16px", borderRadius: 12, border: "1px dashed rgba(168,85,247,0.45)", background: "rgba(168,85,247,0.07)", color: "#C4B5FD", fontSize: 13, fontWeight: 600, flexShrink: 0 }}>
-                🔒 <strong>Intentional Friction</strong> — Em hãy tự giải thích lỗi sai trước khi nhận gợi ý
-              </div>
-            )}
-
             <ChatInputBox
               input={input}
               isLoading={isLoading}
               isCompleted={isCompleted}
-              isReflecting={isReflecting}
+              isReflecting={false}
               attachment={attachment}
               onInputChange={setInput}
               onSend={sendMessage}

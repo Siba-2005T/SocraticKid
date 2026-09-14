@@ -23,7 +23,7 @@ export async function GET() {
   const friction_events = await prisma.chatMessage.count({
     where: {
       status: {
-        in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"],
+        in: ["WRONG_FIRST_ATTEMPT"],
       },
     },
   });
@@ -36,7 +36,7 @@ export async function GET() {
         {
           messages: {
             some: {
-              status: { in: ["WRONG_FIRST_ATTEMPT", "REFLECTION_REQUIRED", "REFLECTION_WEAK"] },
+              status: { in: ["WRONG_FIRST_ATTEMPT"] },
             },
           },
         },
