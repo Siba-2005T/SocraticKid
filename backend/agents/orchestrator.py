@@ -50,7 +50,6 @@ class RoutingResult(TypedDict):
     selected_agent: str      # "SCAFFOLDING" | "MISCONCEPTION" | "KNOWLEDGE_TRACING" | "SAFETY"
     task_description: str    # Chỉ đạo cụ thể cho agent tiếp theo (< 3 câu)
     routing_scratchpad: str  # Ghi chú suy luận nội bộ
-    is_fallback: bool        # Luôn False trong kiến trúc Zero-API
 
 
 # =============================================================================
@@ -405,7 +404,6 @@ class OrchestratorAgent:
                 selected_agent="SAFETY",
                 task_description=_build_task_description("SAFETY", original_message),
                 routing_scratchpad="[Trụ1] Profanity detected.",
-                is_fallback=False,
             )
 
         # 1.2 ── Off-topic tuyệt đối ──────────────────────────────────────────
@@ -414,7 +412,6 @@ class OrchestratorAgent:
                 selected_agent="SAFETY",
                 task_description=_build_task_description("SAFETY", original_message),
                 routing_scratchpad=f"[Trụ1] Off-topic signal: '{text_clean[:40]}'",
-                is_fallback=False,
             )
 
         # 1.3 ── Câu chào hỏi (Pattern-based, bắt mọi biến thể) ──────────────
@@ -428,7 +425,6 @@ class OrchestratorAgent:
                 selected_agent="SAFETY",
                 task_description=_build_task_description("SAFETY", original_message),
                 routing_scratchpad=f"[Trụ1] Greeting pattern: '{text_clean[:40]}'",
-                is_fallback=False,
             )
 
         # 1.4 ── Câu hỏi lý thuyết "X là gì?" / "thế nào là X" ───────────────
@@ -437,7 +433,6 @@ class OrchestratorAgent:
                 selected_agent="KNOWLEDGE_TRACING",
                 task_description=_build_task_description("KNOWLEDGE_TRACING", original_message, problem_context),
                 routing_scratchpad=f"[Trụ1] Theory question pattern: '{text_clean[:40]}'",
-                is_fallback=False,
             )
 
         # 1.5 ── Tín hiệu lỗi sai rõ ràng (MISCONCEPTION explicit) ───────────
@@ -446,7 +441,6 @@ class OrchestratorAgent:
                 selected_agent="MISCONCEPTION",
                 task_description=_build_task_description("MISCONCEPTION", original_message, problem_context),
                 routing_scratchpad=f"[Trụ1] Explicit misconception signal: '{text_clean[:40]}'",
-                is_fallback=False,
             )
 
         # 1.6 ── Tín hiệu cầu cứu / cần gợi ý ───────────────────────────────
@@ -455,7 +449,6 @@ class OrchestratorAgent:
                 selected_agent="SCAFFOLDING",
                 task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
                 routing_scratchpad=f"[Trụ1] Help signal: '{text_clean[:40]}'",
-                is_fallback=False,
             )
 
         # 1.7 ── Lịch sử rỗng + Không nộp đáp án = bắt đầu bài học mới ───────
@@ -493,7 +486,6 @@ class OrchestratorAgent:
                                 "SCAFFOLDING", original_message, problem_context
                             ) + f" (Học sinh tính đúng: {student_raw} ✓)",
                             routing_scratchpad=f"[Trụ1] Math match CORRECT: {student_raw} == {correct_raw}",
-                            is_fallback=False,
                         )
                     else:
                         return RoutingResult(
@@ -503,7 +495,6 @@ class OrchestratorAgent:
                                 student_ans=student_raw, expected_ans=correct_raw,
                             ),
                             routing_scratchpad=f"[Trụ1] Math mismatch: {student_raw} != {correct_raw}",
-                            is_fallback=False,
                         )
 
         return None  # Không khớp → chuyển Trụ cột 2
@@ -533,7 +524,6 @@ class OrchestratorAgent:
                 selected_agent=predicted,
                 task_description=task,
                 routing_scratchpad=f"[Trụ2 - ML Semantic Router]: {predicted} ({max_prob:.1%})",
-                is_fallback=False,
             )
         except Exception as e:
             print(f"[ML-Router] Lỗi: {e}")
@@ -565,7 +555,6 @@ class OrchestratorAgent:
                 selected_agent="SCAFFOLDING",
                 task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
                 routing_scratchpad=f"[Trụ3 - StateMachine]: Bài toán đang mở → SCAFFOLDING.",
-                is_fallback=False,
             )
 
         # 3.2 Kế thừa agent cuối từ lịch sử hội thoại
@@ -575,7 +564,6 @@ class OrchestratorAgent:
                 selected_agent=last_agent,
                 task_description=_build_task_description(last_agent, original_message, problem_context),
                 routing_scratchpad=f"[Trụ3 - StateMachine]: Tiếp tục ngữ cảnh '{last_agent}' từ lịch sử.",
-                is_fallback=False,
             )
 
         # 3.3 Mặc định an toàn
@@ -583,7 +571,6 @@ class OrchestratorAgent:
             selected_agent="SCAFFOLDING",
             task_description=_build_task_description("SCAFFOLDING", original_message, problem_context),
             routing_scratchpad=f"[Trụ3 - StateMachine]: Mặc định SCAFFOLDING.",
-            is_fallback=False,
         )
 
     # =========================================================================
@@ -624,7 +611,6 @@ class OrchestratorAgent:
                     selected_agent="SCAFFOLDING",
                     task_description=_build_task_description("SCAFFOLDING", latest_message, problem_context),
                     routing_scratchpad="[Trụ1] Phiên học mới (lịch sử rỗng).",
-                    is_fallback=False,
                 )
 
         # ── Trụ cột 2 ────────────────────────────────────────────────────────
@@ -665,7 +651,6 @@ class OrchestratorAgent:
                     selected_agent="SCAFFOLDING",
                     task_description=_build_task_description("SCAFFOLDING", latest_message, problem_context),
                     routing_scratchpad="[Trụ1] Phiên học mới (lịch sử rỗng).",
-                    is_fallback=False,
                 )
 
         # Trụ cột 2

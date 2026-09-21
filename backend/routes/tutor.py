@@ -336,7 +336,6 @@ def _run_ai_router_workflow(
 
     selected_agent   = orch_result.get("selected_agent", "SCAFFOLDING")
     task_description = orch_result.get("task_description", f"Hỗ trợ học sinh: {user_message}")
-    is_fallback      = orch_result.get("is_fallback", False)
 
     # Validate selected_agent — fallback về SCAFFOLDING nếu giá trị không hợp lệ
     valid_agents = {"KNOWLEDGE_TRACING", "MISCONCEPTION", "SCAFFOLDING", "SAFETY"}
@@ -353,13 +352,13 @@ def _run_ai_router_workflow(
         content=json.dumps({
             "selected_agent": selected_agent,
             "task_description": task_description,
-            "routing_mode": "slow-path" if is_fallback else "fast-path",
+            "routing_mode": "fast-path",
             "scratchpad": orch_result.get("routing_scratchpad", ""),
         }, ensure_ascii=False),
         iteration=0,
     )
 
-    print(f"[Orchestrator] {'🔄 Slow-Path' if is_fallback else '⚡ Fast-Path'} → {selected_agent}: {task_description[:80]}...")
+    print(f"[Orchestrator] ⚡ Fast-Path → {selected_agent}: {task_description[:80]}...")
 
 
     # ════════════════════════════════════════════════════════════════════════════

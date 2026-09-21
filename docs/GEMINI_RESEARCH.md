@@ -110,7 +110,7 @@ def test_gemini_streaming_json():
     full_json = ""
     for event in stream:
         if event.event_type == "step.delta":
-            if event.delta.type == "text" and getattr(event.delta, "text", None):
+            if event.delta.type == "text" and get attr(event.delta, "text", None):
                 chunk = event.delta.text
                 print(chunk, end="", flush=True)
                 full_json += chunk

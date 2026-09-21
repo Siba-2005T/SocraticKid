@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChatInputBox, type AttachmentPreview } from "./ChatInputBox";
 import ChatBubble, { type ChatMessage } from "@/app/components/ChatBubble";
 import SocraticOwl, { type OwlStatus } from "@/app/components/SocraticOwl";
+import LoadingBubble from "@/app/components/LoadingBubble";
 
 export interface ConversationMessage { role: "student" | "tutor"; text: string; }
 
@@ -234,15 +235,7 @@ export default function LearnPage({ params }: { params: Promise<{ contentId: str
               ))}
 
               {/* Ghost loading text */}
-              {isLoading && (
-                <div className="anim-fade-up" style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  <SocraticOwl status="processing" size={40} />
-                  <div style={{ padding: "12px 18px", borderRadius: "4px 20px 20px 20px", background: "rgba(30,41,59,0.9)", border: "1px solid rgba(99,102,241,0.2)", display: "flex", alignItems: "center", gap: 8 }}>
-                    <span className="shimmer-text" style={{ fontSize: 14 }}>Soc đang lục tìm...</span>
-                    <span className="dot" /><span className="dot" /><span className="dot" />
-                  </div>
-                </div>
-              )}
+              {isLoading && <LoadingBubble />}
 
               {isCompleted && (
                 <div className="anim-scale-in" style={{ textAlign: "center", padding: 18, borderRadius: 16, background: "rgba(52,211,153,0.08)", border: "1px solid rgba(52,211,153,0.25)", color: "#34D399", fontSize: 15, fontWeight: 600 }}>

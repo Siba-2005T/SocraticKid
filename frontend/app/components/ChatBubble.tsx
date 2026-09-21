@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import ReactDOM from "react-dom";
 import confetti from "canvas-confetti";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
@@ -107,6 +108,55 @@ function getBubbleConfig(status?: string) {
   }
 }
 
+// ── Image Preview Portal ────────────────────────────────────────────────
+function ImagePreviewPortal({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+  return ReactDOM.createPortal(
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed", top: 0, left: 0,
+        width: "100vw", height: "100vh",
+        backgroundColor: "rgba(0,0,0,0.88)",
+        zIndex: 99999,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        cursor: "zoom-out", backdropFilter: "blur(6px)",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt="attachment preview"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          maxWidth: "90vw", maxHeight: "90vh",
+          objectFit: "contain", borderRadius: 12,
+          boxShadow: "0 8px 40px rgba(0,0,0,0.6)",
+        }}
+      />
+      <button
+        onClick={onClose}
+        style={{
+          position: "fixed", top: 20, right: 24,
+          background: "rgba(255,255,255,0.12)", border: "none",
+          color: "#fff", fontSize: 22, width: 40, height: 40,
+          borderRadius: "50%", cursor: "pointer",
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+      >
+        ✕
+      </button>
+    </div>,
+    document.body
+  );
+}
+
 // ── User Bubble ────────────────────────────────────────────────────────
 function UserBubble({
   message,
@@ -143,39 +193,14 @@ function UserBubble({
                 objectFit: "cover",
                 border: "1px solid rgba(139,92,246,0.3)",
                 cursor: "zoom-in",
+                display: "block",
               }}
             />
             {isPreviewOpen && (
-              <div
-                onClick={() => setIsPreviewOpen(false)}
-                style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  width: "100vw",
-                  height: "100vh",
-                  backgroundColor: "rgba(0,0,0,0.85)",
-                  zIndex: 99999,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "zoom-out",
-                  backdropFilter: "blur(4px)",
-                }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={message.attachmentUrl}
-                  alt="attachment preview"
-                  style={{
-                    maxWidth: "90%",
-                    maxHeight: "90%",
-                    objectFit: "contain",
-                    borderRadius: 8,
-                    boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-                  }}
-                />
-              </div>
+              <ImagePreviewPortal
+                src={message.attachmentUrl}
+                onClose={() => setIsPreviewOpen(false)}
+              />
             )}
           </>
         )}

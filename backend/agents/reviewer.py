@@ -199,10 +199,27 @@ class LocalReviewerAgent:
             )
         )
 
+        # Ngoai le: Khi hoc sinh chua cung cap de bai va AI dang yeu cau hoc sinh gui lai,
+        # cau cau khien (khong co "?") la hoan toan hop le ve mat su pham.
+        is_requesting_problem = any(
+            phrase in response_lower
+            for phrase in (
+                "gửi đề", "gõ lại đề", "đọc lại đề", "nhập đề",
+                "chụp lại", "gửi lại", "gõ lại", "nhập lại",
+                "chưa thấy đề", "chưa thấy nội dung", "chưa thấy bài",
+                "em hãy gửi", "em hãy gõ", "em hãy nhập",
+                "em gửi đề", "em gõ đề", "em nhập đề",
+            )
+        )
+
         if not ends_with_question:
             if is_praise_correct:
                 reasoning_logs.append(
                     f"[PASS Lớp 1]: Phản hồi khen ngợi học sinh hoàn thành đúng ({word_count} từ, được miễn dấu '?' kết thúc)."
+                )
+            elif is_requesting_problem:
+                reasoning_logs.append(
+                    f"[PASS Lớp 1]: Phản hồi xin đề bài ({word_count} từ, câu cầu khiến được miễn dấu '?')."
                 )
             else:
                 reasoning_logs.append(

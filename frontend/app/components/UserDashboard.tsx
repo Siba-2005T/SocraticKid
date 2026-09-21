@@ -8,9 +8,11 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useSession, signOut } from "next-auth/react";
+import { useRouter, useSearchParams } from "next/navigation";
 import SocraticOwl, { type OwlStatus } from "./SocraticOwl";
 import ChatBubble, { type ChatMessage } from "./ChatBubble";
 import canvasConfetti from "canvas-confetti";
+import LoadingBubble from "./LoadingBubble";
 
 // ── Confetti trigger bằng canvas-confetti (nhẹ + đẹp hơn) ──────────────────────
 function fireConfetti() {
@@ -83,6 +85,8 @@ function makeMsg(
 // ══════════════════════════════════════════════════════════════════════════════
 export default function UserDashboard() {
   const { data: session } = useSession();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const userName =
     session?.user?.name?.split(" ").slice(-1)[0] ?? "bạn";
 
@@ -98,13 +102,31 @@ export default function UserDashboard() {
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
   // ── Chat state ─────────────────────────────────────────────────────────
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  // Lazy init: đọc ?sid= từ URL ngay lập tức, tránh flash trắng khi F5
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("sid");
+    }
+    return null;
+  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Lịch sử dạng {role: "student"|"tutor", text} để pass vào TutorRequest
   const [convHistory, setConvHistory] = useState<{role: string; text: string}[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [owlStatus, setOwlStatus] = useState<OwlStatus>("greeting");
+  // Nếu có ?sid= trong URL thì bắt đầu ở trạng thái "đang tải lịch sử"
+  const [isRestoringSession, setIsRestoringSession] = useState(() => {
+    if (typeof window !== "undefined") {
+      return !!new URLSearchParams(window.location.search).get("sid");
+    }
+    return false;
+  });
+  const [owlStatus, setOwlStatus] = useState<OwlStatus>(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("sid")) {
+      return "processing";
+    }
+    return "greeting";
+  });
   const [attachment, setAttachment] = useState<AttachedFile | null>(null);
   // Lưu ảnh đã gửi trong session hiện tại để gửi kèm các request sau (do backend/AI là stateless)
   const [sessionAttachment, setSessionAttachment] = useState<AttachedFile | null>(null);
@@ -134,6 +156,15 @@ export default function UserDashboard() {
       })
       .catch(() => {})
       .finally(() => setSessionsLoading(false));
+  }, []);
+
+  // ── Khôi phục session từ URL khi F5 (chạy 1 lần khi mount) ────────────
+  useEffect(() => {
+    const sidFromUrl = new URLSearchParams(window.location.search).get("sid");
+    if (sidFromUrl) {
+      loadSession(sidFromUrl).finally(() => setIsRestoringSession(false));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Screen Time Timer ──────────────────────────────────────────────────
@@ -242,8 +273,10 @@ export default function UserDashboard() {
     setAttachment(null);
     setSessionAttachment(null);
     setOwlStatus("greeting");
+    // Xóa ?sid khỏi URL
+    router.replace("/", { scroll: false });
     textareaRef.current?.focus();
-  }, []);
+  }, [router]);
 
   // ── Chọn session cũ ───────────────────────────────────────────────────
   const loadSession = useCallback(async (sid: string) => {
@@ -251,6 +284,8 @@ export default function UserDashboard() {
     setOwlStatus("processing");
     setAttachment(null);
     setSessionAttachment(null);
+    // Cập nhật URL để F5 không mất session
+    router.replace(`?sid=${sid}`, { scroll: false });
     try {
       const res = await fetch(`/api/proxy/session/${sid}`);
       if (!res.ok) throw new Error("Failed");
@@ -279,7 +314,7 @@ export default function UserDashboard() {
       setMessages([makeMsg("ai", "Lỗi tải lịch sử chat. Em thử lại sau nhé! 😅")]);
       setOwlStatus("chat");
     }
-  }, []);
+  }, [router]);
 
   // ── Xử lý chọn file ───────────────────────────────────────────────────
   const handleFileSelect = useCallback(async (file: File) => {
@@ -435,7 +470,8 @@ export default function UserDashboard() {
   };
 
   const canSend = (input.trim().length > 0 || attachment !== null) && !isLoading;
-  const isNewChat = messages.length === 0 && !isLoading;
+  // Khi đang restore session từ URL, không hiện màn hình welcome để tránh flash
+  const isNewChat = messages.length === 0 && !isLoading && !isRestoringSession;
 
   // ══════════════════════════════════════════════════════════════════════════
   return (
@@ -1072,32 +1108,7 @@ export default function UserDashboard() {
               ))}
 
               {/* Typing indicator */}
-              {isLoading && (
-                <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  <SocraticOwl status="processing" size={40} />
-                  <div
-                    style={{
-                      padding: "14px 18px",
-                      borderRadius: "4px 20px 20px 20px",
-                      background: "rgba(30,41,59,0.9)",
-                      border: "1px solid rgba(99,102,241,0.2)",
-                      display: "flex",
-                      gap: 6,
-                      alignItems: "center",
-                    }}
-                  >
-                    <span
-                      className="shimmer-text"
-                      style={{ fontSize: 14, color: "#64748B" }}
-                    >
-                      Soc đang lục tìm
-                    </span>
-                    <span className="dot" />
-                    <span className="dot" />
-                    <span className="dot" />
-                  </div>
-                </div>
-              )}
+              {isLoading && <LoadingBubble />}
               <div ref={endRef} />
             </div>
           )}

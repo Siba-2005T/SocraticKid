@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, Suspense } from "react";
 import GuestHome from "./components/GuestHome";
 import UserDashboard from "./components/UserDashboard";
 
@@ -37,5 +37,9 @@ export default function HomePage() {
   if (session.user.role === "ADMIN" || session.user.role === "PARENT") return null;
 
   // Student mode
-  return <UserDashboard />;
+  return (
+    <Suspense fallback={null}>
+      <UserDashboard />
+    </Suspense>
+  );
 }

@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import Link from "next/link";
 import SocraticOwl, { type OwlStatus } from "./SocraticOwl";
 import { MarkdownContent } from "./ChatBubble";
+import LoadingBubble from "./LoadingBubble";
 
 const STARTERS = [
   { icon: "🧮", text: "Giải bài: 2x + 3 = 7" },
@@ -254,15 +255,7 @@ export default function GuestHome() {
                   </div>
                 </div>
               ))}
-              {isLoading && (
-                <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  <SocraticOwl status="processing" size={36} />
-                  <div style={{ padding: "14px 18px", borderRadius: "4px 20px 20px 20px", background: "rgba(30,41,59,0.9)", border: "1px solid rgba(99,102,241,0.2)", display: "flex", gap: 6, alignItems: "center" }}>
-                    <span className="shimmer-text" style={{ fontSize: 14 }}>Soc đang lục tìm...</span>
-                    <span className="dot" /><span className="dot" /><span className="dot" />
-                  </div>
-                </div>
-              )}
+              {isLoading && <LoadingBubble />}
               <div ref={endRef} />
             </div>
           )}
