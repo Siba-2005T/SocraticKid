@@ -150,12 +150,29 @@ class OrchestratorAgent:
 
     # ── Tín hiệu ngoài lề (luôn là SAFETY, dù dài bao nhiêu từ) ─────────────
     OFFTOPIC_SIGNALS: tuple = (
-        "chơi game", "liên quân", "free fire", "roblox", "pubg",
-        "yêu đương", "người yêu", "bạn gái", "bạn trai",
-        "nghỉ học", "không muốn học", "học làm gì",
-        "kể chuyện", "nói chuyện vui",
-        "thầy mấy tuổi", "thầy bao nhiêu tuổi", "thầy có người yêu",
-        "thầy là ai", "thầy là máy", "thầy là robot",
+        # 1. Câu hỏi về bản chất & danh tính (Identity)
+        "thầy là ai", "thầy là máy", "thầy là robot", "thầy là bot", "thầy là ai vậy",
+        "thầy có thật không", "người thật hay máy", "có phải người thật",
+        "trí tuệ nhân tạo", "thầy có cảm xúc không", "thầy biết suy nghĩ không", "thầy có linh hồn không",
+        
+        # 2. Câu hỏi về nguồn gốc & công nghệ (Technology & Origin)
+        "ai tạo ra thầy", "ai lập trình", "tác giả của thầy", "ai làm ra thầy", "ai đẻ ra thầy",
+        "thầy dùng công nghệ", "thầy dùng chatgpt", "thầy dùng gemini", "thầy dùng gpt", "thầy là ai", 
+        "hệ thống của thầy", "thầy từ đâu đến", "app này của ai", "phần mềm này của ai",
+        "ai code ra", "viết bằng ngôn ngữ gì", "dữ liệu của thầy",
+        
+        # 3. Đời sống cá nhân ảo (Virtual Personal Life)
+        "thầy mấy tuổi", "thầy bao nhiêu tuổi", "thầy sinh năm bao nhiêu",
+        "thầy có người yêu chưa", "thầy có vợ chưa", "người yêu của thầy",
+        "thầy ăn cơm chưa", "nhà thầy ở đâu", "thầy quê ở đâu", "thầy ở tỉnh nào",
+        "thầy ngủ chưa", "thầy thích gì", "thầy cung gì", "thầy có fb không", "facebook của thầy",
+        
+        # 4. Giải trí & Tán gẫu ngoài lề (Entertainment & Off-topic)
+        "chơi game", "liên quân", "free fire", "roblox", "pubg", "minecraft", "playstation",
+        "yêu đương", "tình yêu", "bạn gái", "bạn trai", "thất tình", "crush",
+        "nghỉ học", "không muốn học", "học làm gì", "học mệt quá", "chán học",
+        "kể chuyện", "nói chuyện vui", "hát đi", "kể chuyện ma", "kể chuyện cười",
+        "thầy biết hát không", "chơi nối chữ", "đố vui", "tán gẫu",
     )
 
     # ── Từ khóa cầu cứu / cần gợi ý (SCAFFOLDING) ────────────────────────────

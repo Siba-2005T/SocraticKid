@@ -43,7 +43,8 @@ _AGENT_DESCRIPTIONS = {
     ),
     "SAFETY": (
         "Xử lý khi học sinh hỏi ngoài phạm vi bài học, đề tài nhạy cảm, "
-        "hoặc nội dung không phù hợp lứa tuổi. Từ chối nhẹ nhàng và hướng về bài học."
+        "dùng từ ngữ thiếu tôn trọng (ê, mày, tao...) hoặc nội dung không phù hợp lứa tuổi. "
+        "Nhắc nhở thái độ nếu cần, từ chối nhẹ nhàng và hướng về bài học."
     ),
 }
 
@@ -129,7 +130,7 @@ Nhiệm vụ DUY NHẤT: Đọc tin nhắn học sinh, chọn đúng 1 trong 5 A
 • Học sinh đưa ra đáp án SAI (đã xác nhận qua scratchpad) → "MISCONCEPTION"
 • Học sinh đưa đáp án ĐÚNG → "SCAFFOLDING" (khen ngợi và tiếp tục dẫn dắt bước tiếp theo)
 • Cần biết học sinh hiểu tới đâu trước khi tiếp tục → "KNOWLEDGE_TRACING"
-• Nội dung không liên quan bài học / nhạy cảm / ngoài lề → "SAFETY"
+• Nội dung không liên quan bài học / nhạy cảm / ngoài lề / thái độ vô lễ → "SAFETY"
 
 ─── QUY TẮc CHO task_description ───
 Mô tả chính xác: (1) học sinh đang cần gì, (2) agent cần làm gì cụ thể,
@@ -212,9 +213,10 @@ Không được lặp lại bất kỳ nội dung nào vi phạm lý do từ ch�
             "• Nếu học sinh bí hoàn toàn, thu hẹp câu hỏi xuống mức đơn giản hơn."
         ),
         "SAFETY": (
-            "• Từ chối nhẹ nhàng, không phán xét, không giải thích lý do dài dòng.\n"
-            "• Hướng học sinh trở về bài học hiện tại một cách tự nhiên.\n"
-            "• Giữ tông thân thiện, động viên."
+            "• NẾU học sinh dùng từ ngữ thiếu tôn trọng (ê, mày, tao, chửi thề...): BẮT BUỘC nhắc nhở cách xưng hô (gọi 'thầy', xưng 'em') một cách nghiêm túc nhưng nhẹ nhàng trước khi đáp ứng yêu cầu. TUYỆT ĐỐI KHÔNG xin lỗi.\n"
+            "• NẾU là câu hỏi ngoài lề: Từ chối nhẹ nhàng, không phán xét, không giải thích dài dòng.\n"
+            "• Luôn hướng học sinh trở về bài học hiện tại một cách tự nhiên.\n"
+            "• Giữ tông thân thiện; nhưng nếu cần nhắc nhở thái độ thì phải kiên quyết."
         ),
     }.get(agent_role, "• Tuân thủ phương pháp Socratic, không đưa đáp án thẳng.")
 
